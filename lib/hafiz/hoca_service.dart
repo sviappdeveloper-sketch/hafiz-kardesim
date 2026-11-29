@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/constants.dart';
 import '../models/models.dart';
+import '../services/push_service.dart';
 import '../utils/format.dart';
 
 /// Hoca–öğrenci bağı. Belge kimliği: hocaUid_ogrenciUid.
@@ -137,18 +138,23 @@ class HocaService {
         'olusturma': FieldValue.serverTimestamp(),
       });
     });
+    PushService.haber('bag', ref.id);
   }
 
   static Future<void> cevapla(Bag b, bool kabul) async {
     if (kabul) await cinsiyetKontrol(b.hoca, b.ogrenci);
     await baglar.doc(b.id).update({'durum': kabul ? 'kabul' : 'red', 'cevap': FieldValue.serverTimestamp()});
+    if (kabul) PushService.haber('bag', b.id);
   }
 
   static Future<void> bagiSil(Bag b) => baglar.doc(b.id).delete();
 
-  static Future<void> odevVer(Bag b, List<int> ayetler, String etiket, String not) => baglar.doc(b.id).update({
-        'odev': {'p': sikistir(ayetler), 'etiket': etiket, 'not': not, 'ts': FieldValue.serverTimestamp()},
-      });
+  static Future<void> odevVer(Bag b, List<int> ayetler, String etiket, String not) async {
+    await baglar.doc(b.id).update({
+      'odev': {'p': sikistir(ayetler), 'etiket': etiket, 'not': not, 'ts': FieldValue.serverTimestamp()},
+    });
+    PushService.haber('odev', b.id);
+  }
 
   static Future<void> odevKaldir(Bag b) => baglar.doc(b.id).update({'odev': FieldValue.delete()});
 
@@ -183,13 +189,19 @@ class HocaService {
       'cur': 0,
       'olusturma': FieldValue.serverTimestamp(),
     });
+    PushService.haber('canli', ref.id);
     return ref.id;
   }
 
-  static Future<void> katil(String id) =>
-      canlilar.doc(id).update({'durum': 'aktif', 'baslangic': FieldValue.serverTimestamp()});
+  static Future<void> katil(String id) async {
+    await canlilar.doc(id).update({'durum': 'aktif', 'baslangic': FieldValue.serverTimestamp()});
+    PushService.haber('canliCevap', id);
+  }
 
-  static Future<void> reddet(String id) => canlilar.doc(id).update({'durum': 'iptal'});
+  static Future<void> reddet(String id) async {
+    await canlilar.doc(id).update({'durum': 'iptal'});
+    PushService.haber('canliCevap', id);
+  }
 
   static Future<void> isaretle(String id, Map<int, int> m, Map<int, String> h, int cur, {String? canli, String? yazan}) {
     final u = <String, Object>{'cur': cur};

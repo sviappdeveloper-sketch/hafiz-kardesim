@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -16,9 +19,10 @@ final navKey = GlobalKey<NavigatorState>();
 /// Telefona anlık bildirim (Firebase Cloud Messaging).
 ///
 /// Uygulama kapalıyken ya da arka plandayken de gelir: canlı ders daveti, hoca/öğrenci isteği,
-/// yeni ödev, ödev teslimi, arkadaşlık isteği ve mesajı. Bildirimleri sunucudaki işlevler
-/// (firebase/functions) gönderir; telefon yalnızca kendi bildirim anahtarını pushTokens/{uid}
-/// belgesine yazar (o belgeyi yalnızca sunucu okuyabilir).
+/// yeni ödev, ödev teslimi, arkadaşlık isteği. Bildirimleri ücretsiz Cloudflare sunucusu
+/// (cloudflare/bildirim) gönderir: uygulama yalnız "ne oldu" bilgisini ([haber]) iletir, sunucu
+/// Firestore'daki belgeden alıcıyı ve metni kendisi çıkarır. Telefon kendi bildirim anahtarını
+/// pushTokens/{uid} belgesine yazar (o belgeyi yalnızca sunucu okuyabilir).
 class PushService {
   PushService._();
 
@@ -31,6 +35,10 @@ class PushService {
   /// Sunucudaki bildirim işlevleri yayında mı (app/push.hafiz). Açıksa uygulama arka plandayken
   /// kendi yerel bildirimini göstermez; aynı haber iki kez görünmesin.
   static bool sunucuAcik = false;
+
+  /// Bildirim sunucusunun adresi (app/push.url; yayın iş akışı yazar).
+  static String? _url;
+  static Future<void>? _durum;
 
   static Future<void> start(AppUser me) async {
     _me = me;
@@ -48,7 +56,7 @@ class PushService {
       _onde ??= FirebaseMessaging.onMessage.listen(_ondeGeldi);
       final ilk = await fm.getInitialMessage();
       if (ilk != null) ac(_yuk(ilk));
-      unawaited(_sunucuDurumu());
+      _durum = _sunucuDurumu();
       final izin = await fm.requestPermission(alert: true, badge: true, sound: true);
       if (izin.authorizationStatus == AuthorizationStatus.denied) return;
       if (Platform.isIOS) {
@@ -110,8 +118,38 @@ class PushService {
   static Future<void> _sunucuDurumu() async {
     try {
       final d = await FirebaseFirestore.instance.collection('app').doc('push').get();
-      sunucuAcik = d.data()?['hafiz'] == true;
+      final u = d.data()?['url'];
+      _url = u is String && u.startsWith('https://') ? u : null;
+      sunucuAcik = d.data()?['hafiz'] == true && _url != null;
     } catch (_) {}
+  }
+
+  /// Karşı tarafın telefonuna bildirim gitsin: [tur] canli, canliCevap, bag, odev, teslim, arkadas;
+  /// [id] ilgili belge. Arka planda gönderilir; hata olursa sessizce geçilir (uygulama akışı beklemez).
+  static void haber(String tur, String id) {
+    if (kIsWeb) return;
+    unawaited(() async {
+      try {
+        await (_durum ??= _sunucuDurumu());
+        final url = _url;
+        final u = FirebaseAuth.instance.currentUser;
+        if (url == null || u == null || u.isAnonymous) return;
+        final tok = await u.getIdToken();
+        final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+        try {
+          final r = await c.postUrl(Uri.parse('$url/bildir'));
+          r.headers.set('authorization', 'Bearer $tok');
+          r.headers.contentType = ContentType.json;
+          r.write(jsonEncode({'tur': tur, 'id': id}));
+          final s = await r.close().timeout(const Duration(seconds: 12));
+          await s.drain<void>();
+        } finally {
+          c.close();
+        }
+      } catch (e) {
+        debugPrint('Bildirim haberi gönderilemedi: $e');
+      }
+    }());
   }
 
   static String _yuk(RemoteMessage m) => '${m.data['tur'] ?? ''}:${m.data['id'] ?? ''}';

@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/models.dart';
 import '../utils/format.dart';
 import '../l10n/l10n.dart';
+import 'push_service.dart';
 
 enum Relation { none, sent, received, friends }
 
@@ -57,6 +58,7 @@ class SocialService {
         'createdAt': FieldValue.serverTimestamp(),
       });
     });
+    PushService.haber('arkadas', ref.id);
   }
 
   static Stream<List<FriendRequest>> incomingRequests(String me) => requests
@@ -90,8 +92,10 @@ class SocialService {
     });
   }
 
-  static Future<void> respond(String requestId, bool accept) =>
-      requests.doc(requestId).update({'status': accept ? 'kabul' : 'red', 'respondedAt': FieldValue.serverTimestamp()});
+  static Future<void> respond(String requestId, bool accept) async {
+    await requests.doc(requestId).update({'status': accept ? 'kabul' : 'red', 'respondedAt': FieldValue.serverTimestamp()});
+    if (accept) PushService.haber('arkadas', requestId);
+  }
 
   static Stream<List<Friend>> friends(String me) => requests
       .where('members', arrayContains: me)

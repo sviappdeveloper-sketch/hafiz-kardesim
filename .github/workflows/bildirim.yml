@@ -1,81 +1,100 @@
 name: Bildirim sunucusunu yayınla
-# firebase/functions değişince telefona anlık bildirim gönderen işlevler (Cloud Functions, "hafiz"
-# kod tabanı) Firebase'e yüklenir. Giriş anahtarsızdır (Workload Identity Federation, kurallar.yml gibi).
-# Bir kerelik kurulum: tool/bildirim_kurulum.sh (Google Cloud Shell'de) ve Firebase'in Blaze planı.
+# Telefona anlık bildirim gönderen ücretsiz Cloudflare sunucusu (cloudflare/bildirim) yayınlanır.
+# Gerekenler (bir kez):
+#   - GitHub secret'ları: CLOUDFLARE_API_TOKEN ("Edit Cloudflare Workers" şablonu) ve CLOUDFLARE_ACCOUNT_ID
+#   - Cloud Shell'de tool/bildirim_kurulum.sh (bildirim-worker hizmet hesabı; kart / Blaze gerekmez)
+# Sunucunun Google anahtarı her yayında yenilenir, eskisi silinir (elle anahtar taşınmaz).
 # Sonuç "log-bildirim" dalına yazılır.
 on:
   push:
     branches: [main]
-    paths: ['firebase/functions/**', '.github/workflows/bildirim.yml']
+    paths: ['cloudflare/bildirim/**', '.github/workflows/bildirim.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
   id-token: write
 
+env:
+  SA: bildirim-worker@hatim-kardesim.iam.gserviceaccount.com
+
 jobs:
   yayinla:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Paketler
-        working-directory: firebase/functions
-        run: npm ci --no-audit --no-fund
+      - name: Kurulum kontrolü
+        id: hazir
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CFA: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF" ] || [ -z "$CFA" ]; then
+            echo "hazir=0" >> $GITHUB_OUTPUT
+            echo "KURULUM BEKLENİYOR: GitHub secret'ları CLOUDFLARE_API_TOKEN ve CLOUDFLARE_ACCOUNT_ID eklenmeli." > /tmp/yayin.txt
+            echo "::warning title=Bildirim kurulumu bekleniyor::CLOUDFLARE_API_TOKEN ve CLOUDFLARE_ACCOUNT_ID secret'ları eklenmeli."
+          else
+            echo "hazir=1" >> $GITHUB_OUTPUT
+          fi
       - uses: google-github-actions/auth@v2
+        if: steps.hazir.outputs.hazir == '1'
         with:
           workload_identity_provider: projects/668036405824/locations/global/workloadIdentityPools/github/providers/hafiz-repo
           service_account: github-deploy@hatim-kardesim.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@v2
-      - name: Kurulum kontrolü
-        id: hazir
-        run: |
-          # Blaze planı ve tool/bildirim_kurulum.sh yapılmadıysa yayın denenmez (iş akışı hata vermez).
-          if gcloud functions list --project hatim-kardesim --limit 1 >/tmp/kontrol.txt 2>&1; then
-            echo "hazir=1" >> $GITHUB_OUTPUT
-          else
-            echo "hazir=0" >> $GITHUB_OUTPUT
-            { echo "KURULUM BEKLENİYOR: Firebase Blaze planı + Cloud Shell'de tool/bildirim_kurulum.sh"; cat /tmp/kontrol.txt; } > /tmp/yayin.txt
-            echo "::warning title=Bildirim kurulumu bekleniyor::Firebase'i Blaze planına geçirip Cloud Shell'de tool/bildirim_kurulum.sh çalıştırın, sonra bu iş akışını yeniden başlatın."
-          fi
-      - name: Firestore bölgesi
         if: steps.hazir.outputs.hazir == '1'
-        id: bolge
+      - name: Sunucunun Google anahtarı (yeni)
+        if: steps.hazir.outputs.hazir == '1'
+        id: anahtar
         run: |
-          # Firestore tetikleyicisi veritabanıyla aynı bölgede çalışmalı.
-          L=$(gcloud firestore databases describe --database='(default)' --project hatim-kardesim --format='value(locationId)' 2>/dev/null || true)
-          case "$L" in
-            nam5) R=us-central1 ;;
-            eur3) R=europe-west1 ;;
-            "") R=europe-west1; echo "::warning::Firestore bölgesi okunamadı, europe-west1 kullanılıyor" ;;
-            *) R=$L ;;
-          esac
-          echo "Firestore: ${L:-?} → işlev bölgesi: $R"
-          echo "FN_BOLGE=$R" > firebase/functions/.env
-      - name: İşlevleri yayınla
+          if ! gcloud iam service-accounts keys create /tmp/sa.json --iam-account "$SA" --project hatim-kardesim 2>/tmp/anahtar.txt; then
+            { echo "KURULUM BEKLENİYOR: Cloud Shell'de tool/bildirim_kurulum.sh çalıştırılmalı."; cat /tmp/anahtar.txt; } > /tmp/yayin.txt
+            echo "::error title=Hizmet hesabı yok::Cloud Shell'de tool/bildirim_kurulum.sh çalıştırın."
+            exit 1
+          fi
+          echo "yeni=$(python3 -c "import json;print(json.load(open('/tmp/sa.json'))['private_key_id'])")" >> $GITHUB_OUTPUT
+      - name: Cloudflare'e yayınla
         if: steps.hazir.outputs.hazir == '1'
         id: yayin
-        working-directory: firebase
+        working-directory: cloudflare/bildirim
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -o pipefail
-          npx -y firebase-tools@13 deploy --only functions:hafiz --project hatim-kardesim --non-interactive --force 2>&1 | tee /tmp/yayin.txt
-      - name: Uygulamaya "anlık bildirim açık" bilgisini yaz
+          npx -y wrangler@3 deploy 2>&1 | tee /tmp/yayin.txt
+          npx -y wrangler@3 secret put SA_KEY < /tmp/sa.json 2>&1 | tail -3 | tee -a /tmp/yayin.txt
+          rm -f /tmp/sa.json
+          URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' /tmp/yayin.txt | head -1)
+          [ -n "$URL" ] || { echo "workers.dev adresi bulunamadı"; exit 1; }
+          echo "url=$URL" >> $GITHUB_OUTPUT
+          echo "Sunucu: $URL"
+          sleep 5; curl -sf "$URL/" && echo
+      - name: Eski Google anahtarlarını sil
         if: success() && steps.hazir.outputs.hazir == '1'
         run: |
-          # Uygulama bunu görünce, kendisi kapalıyken gelen bildirimlerin iki kez görünmemesi için
-          # yalnız ekrandayken kendi yerel bildirimini gösterir.
+          for k in $(gcloud iam service-accounts keys list --iam-account "$SA" --managed-by=user --format='value(name)' --project hatim-kardesim); do
+            k=${k##*/}
+            [ "$k" = "${{ steps.anahtar.outputs.yeni }}" ] || gcloud iam service-accounts keys delete "$k" --iam-account "$SA" --project hatim-kardesim -q
+          done
+      - name: Uygulamaya sunucu adresini yaz (app/push)
+        if: success() && steps.hazir.outputs.hazir == '1'
+        run: |
           T=$(gcloud auth print-access-token)
           curl -sf -X PATCH -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
-            "https://firestore.googleapis.com/v1/projects/hatim-kardesim/databases/(default)/documents/app/push?updateMask.fieldPaths=hafiz" \
-            -d '{"fields":{"hafiz":{"booleanValue":true}}}' >/dev/null && echo "app/push.hafiz = true" || echo "::warning::app/push yazılamadı (roles/datastore.user gerekli)"
+            "https://firestore.googleapis.com/v1/projects/hatim-kardesim/databases/(default)/documents/app/push?updateMask.fieldPaths=hafiz&updateMask.fieldPaths=url" \
+            -d "{\"fields\":{\"hafiz\":{\"booleanValue\":true},\"url\":{\"stringValue\":\"${{ steps.yayin.outputs.url }}\"}}}" >/dev/null \
+            && echo "app/push yazıldı" | tee -a /tmp/yayin.txt
       - name: Sonucu log-bildirim dalına yaz
         if: always()
         run: |
+          rm -f /tmp/sa.json
           mkdir -p /tmp/log && cd /tmp/log
-          { echo "durum: ${{ job.status }}  commit: ${GITHUB_SHA::7}  $(date -u)"; echo; tail -80 /tmp/yayin.txt 2>/dev/null; } > SONUC.txt
+          { echo "durum: ${{ job.status }}  commit: ${GITHUB_SHA::7}  $(date -u)"; echo "sunucu: ${{ steps.yayin.outputs.url }}"; echo; tail -60 /tmp/yayin.txt 2>/dev/null; } > SONUC.txt
           git init -q -b log-bildirim
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"

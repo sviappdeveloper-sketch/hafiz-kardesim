@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../services/push_service.dart';
 import 'adpcm.dart';
 import 'hoca_service.dart';
 
@@ -96,6 +97,7 @@ class OdevSes {
       'odevTs': odevTs(bag),
       'ts': FieldValue.serverTimestamp(),
     });
+    PushService.haber('teslim', bag.id);
   }
 
   static Future<void> _parcalariSil(DocumentReference<Map<String, dynamic>> ref) async {
