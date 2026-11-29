@@ -1,0 +1,6 @@
+# Hafız Kardeşim anlık bildirim sunucusu (Cloudflare Workers, ücretsiz plan).
+# Yayın: .github/workflows/bildirim.yml
+name = "hafiz-bildirim"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+workers_dev = true

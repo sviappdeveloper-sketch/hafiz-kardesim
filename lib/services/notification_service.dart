@@ -28,7 +28,7 @@ import '../l10n/l10n.dart';
 /// - Hafız: gün içi ders hatırlatmaları (bugünün tekrarı, hocanın ödevi, seri)
 ///
 /// Uygulama kapalıyken gelen haberler (canlı ders daveti, ödev, teslim, istekler) sunucudan anlık
-/// bildirimle gelir: bkz. PushService ve firebase/functions.
+/// bildirimle gelir: bkz. PushService ve cloudflare/bildirim (ücretsiz Cloudflare sunucusu).
 class NotificationService {
   NotificationService._();
 

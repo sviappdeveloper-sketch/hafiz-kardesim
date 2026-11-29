@@ -19,5 +19,3 @@ android-keys/key.properties
 android-keys/*.jks
 firebase/test/node_modules/
 firebase/test/firestore.rules
-firebase/functions/node_modules/
-firebase/functions/.env
