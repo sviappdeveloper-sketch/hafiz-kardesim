@@ -431,15 +431,15 @@ class _MushafGorunumState extends State<MushafGorunum> {
         final onceki = li > 0 ? widget.ayetler[li - 1] : -2;
         if (a.n == 1) {
           paragrafBitir();
-          sayfa!.parcalar.add(_Parca.sure(a.s));
+          sayfa.parcalar.add(_Parca.sure(a.s));
         } else if (li == 0 || onceki != k.ai - 1) {
           paragrafBitir();
-          sayfa!.parcalar.add(_Parca.etiket(k.ai));
+          sayfa.parcalar.add(_Parca.etiket(k.ai));
         }
         // Okumaya besmeleyle girilir: ilk bölümün başında besmele her zaman açıkta durur.
         if (a.s != 1 && a.s != 9 && (li == 0 || (a.n == 1 && HfAyar.besmele))) {
           paragrafBitir();
-          sayfa!.parcalar.add(_Parca.besmele());
+          sayfa.parcalar.add(_Parca.besmele());
         }
       }
       t.sayfaNo[i] = t.sayfalar.length - 1;

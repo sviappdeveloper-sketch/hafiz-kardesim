@@ -23,7 +23,7 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - Depo ücretsiz Actions için şimdilik açık. Kota yenilenince özel yapılacak.
 - Lisans: Hugging Face'teki Quran-Lab/zipformer_p-arabic-v3 ve Muno459/zipformer_p-quran modelleri ticari olmayan lisanslı. Uygulama **ücretsiz kalmalı**: satış, abonelik, reklam veya gelir olmayacak. HF erişim anahtarı `HF_TOKEN` adıyla GitHub Actions secret'larında kayıtlı.
 - Logo koyu lacivert zemin üzerinde gümüş "حافظ" hattı. Tasarım lacivert ve gümüş renklerde.
-- Dallar: main, aab, apk, asc-gonder, ekran, ios-dene, ios-yayin, log, log-asc, log-ios, log-model, model-yokla, web-surumu.
+- Dallar: main, aab, apk, asc-gonder, ekran, ios-dene, ios-yayin, log, log-asc, log-ios, log-model, log-denetle, log-bildirim, model-yokla, web-surumu.
 
 ## Kullanıcının önemli istekleri (kalıcı)
 - Ezber Oku hızlı ve gerçek zamanlı olmalı. Okunmamış kelimeler asla gösterilmemeli. Doğru okunan kelime hata sayılmamalı. Seri (hadr) okuma hata üretmemeli. Tekrar okuma ve kendini düzeltme takip edilmeli.
@@ -33,6 +33,11 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - Kurrâlar arasında Sudais olmayacak.
 
 ## Son işlemler (en yeni en üstte)
+- 2026-11-29: **Anlık bildirim** (uygulama kapalıyken de): `firebase_messaging` + `firebase/functions` (Cloud Functions, "hafiz" kod tabanı). Canlı ders daveti/kabulü, hoca-öğrenci isteği ve kabulü, yeni ödev, ödev teslimi, arkadaşlık isteği/kabulü, arkadaş mesajı. Anahtarlar `pushTokens/{uid}.hafiz` (yalnız sunucu okur). Yayın: `bildirim.yml` (sonuç `log-bildirim` dalında). Bir kerelik kurulum: Blaze planı + `tool/bildirim_kurulum.sh` (Cloud Shell) + iPhone için APNs anahtarı Firebase'e. Yayın olunca `app/push.hafiz=true` yazılır; uygulama arka plandayken yerel kopyasını göstermez.
+- 2026-11-29: **Ders hatırlatmaları**: Ayarlar › Bildirimler › Ders hatırlatmaları (varsayılan 08:30, 13:30, 20:30; saatler değiştirilebilir). Bugünün tekrarı, hocanın teslim edilmemiş ödevi, seri. O gün çalışıldıysa akşamki gelmez.
+- 2026-11-29: **Akıcılık**: Kur'an yazı tipleri `assets/google_fonts/` içinde (internetten inmiyor). Kur'an metni/meal ayrı işçide (compute) çözülüyor, açılışta hazırlanıyor. Mushaf görünümü sayfa başına RepaintBoundary, sayfa sayfa satır dizme, uzun bölümde kademeli çizim; kelime çerçeve payı sabit (işaret gelince satır zıplamaz). Ezber Oku kaydırması üst üste başlamıyor. Kulak iş parçacığı zayıf telefonda 2. Kur'an okuyucuda iki parmak büyütme diske her adımda yazmıyor.
+- 2026-11-29: **Canlı ders**: işaretler, sıra, "telefon duydu" ve hoca komutları WebRTC veri kanalıyla anında (~50 ms); Firestore arkadan (kanal açıkken ses tanıma yazımı 4 sn'de bir).
+- 2026-11-29: Dallarda denetim: `denetle.yml` (analyze + test + deneme APK), sonuç `log-denetle` dalında.
 - 2026-11-27: Kurallar güncellendi: yönetici gruptan cüz silebiliyor (Hatim Kardeşim 1.1.10 için).
 - 2026-11-24: Google Play'e yükleme iş akışı eklendi (anahtarsız, github-deploy hizmet hesabıyla).
 - 2026-11-24: Hatim Kardeşim'deki yönetici duyuruları için kural eklendi.
@@ -43,6 +48,8 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - 2026-11-20: 1.0.1 sürümü çıktı: canlı derste uygulama içi sesli bağlantı (WebRTC ve TURN sunucusu), hoca komutları, ödev teslimi ("Dersi bitirdim"), Dinle & Tekrarla iyileştirmeleri, Suistimal sekmesi, "Reklam ver" düğmesinin adı "İşbirliği kur / katkı sun" oldu, arkadaşlık isteği iptali. Ayrıca yeni Play yükleme anahtarı alındı.
 
 ## Bekleyen işler / kontrol edilecekler
+- Anlık bildirim için kullanıcı adımları: Firebase'i Blaze'e geçir → Cloud Shell'de `tool/bildirim_kurulum.sh` → Actions › "Bildirim sunucusunu yayınla" › Run → iPhone için Apple Developer'da APNs anahtarı (.p8) oluşturup Firebase › Proje ayarları › Cloud Messaging'e yükle.
+- Yeni derlemede telefonda dene: canlı derste işaretlerin hızı, uzun bölümde (cüz) Ezber Oku akıcılığı, ders hatırlatmaları.
 - Ezber Oku'yu akışlı (streaming) Kur'an ses modeline (zipformer) geçirme kararı verildi. `model-yokla` ve `log-model` dallarındaki durumu kontrol et.
 - Play'de kapalı testten üretime (production) geçiş, test kullanıcıları tamamlanınca yapılacak.
 - Kota yenilenince depoyu özele çevir.

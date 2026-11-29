@@ -30,7 +30,19 @@ jobs:
           workload_identity_provider: projects/668036405824/locations/global/workloadIdentityPools/github/providers/hafiz-repo
           service_account: github-deploy@hatim-kardesim.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@v2
+      - name: Kurulum kontrolü
+        id: hazir
+        run: |
+          # Blaze planı ve tool/bildirim_kurulum.sh yapılmadıysa yayın denenmez (iş akışı hata vermez).
+          if gcloud functions list --project hatim-kardesim --limit 1 >/tmp/kontrol.txt 2>&1; then
+            echo "hazir=1" >> $GITHUB_OUTPUT
+          else
+            echo "hazir=0" >> $GITHUB_OUTPUT
+            { echo "KURULUM BEKLENİYOR: Firebase Blaze planı + Cloud Shell'de tool/bildirim_kurulum.sh"; cat /tmp/kontrol.txt; } > /tmp/yayin.txt
+            echo "::warning title=Bildirim kurulumu bekleniyor::Firebase'i Blaze planına geçirip Cloud Shell'de tool/bildirim_kurulum.sh çalıştırın, sonra bu iş akışını yeniden başlatın."
+          fi
       - name: Firestore bölgesi
+        if: steps.hazir.outputs.hazir == '1'
         id: bolge
         run: |
           # Firestore tetikleyicisi veritabanıyla aynı bölgede çalışmalı.
@@ -44,13 +56,14 @@ jobs:
           echo "Firestore: ${L:-?} → işlev bölgesi: $R"
           echo "FN_BOLGE=$R" > firebase/functions/.env
       - name: İşlevleri yayınla
+        if: steps.hazir.outputs.hazir == '1'
         id: yayin
         working-directory: firebase
         run: |
           set -o pipefail
           npx -y firebase-tools@13 deploy --only functions:hafiz --project hatim-kardesim --non-interactive --force 2>&1 | tee /tmp/yayin.txt
       - name: Uygulamaya "anlık bildirim açık" bilgisini yaz
-        if: success()
+        if: success() && steps.hazir.outputs.hazir == '1'
         run: |
           # Uygulama bunu görünce, kendisi kapalıyken gelen bildirimlerin iki kez görünmemesi için
           # yalnız ekrandayken kendi yerel bildirimini gösterir.
