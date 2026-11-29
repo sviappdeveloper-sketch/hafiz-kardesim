@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../hafiz/hoca_service.dart';
 import '../../hafiz/kayit.dart';
@@ -88,6 +89,27 @@ class _HafizAnaState extends State<HafizAna> {
         onSec: (c, l) => Navigator.push(c, MaterialPageRoute(builder: (_) => OkuEkrani(ayetler: l, mod: mod))),
       ));
 
+  bool _soruyor = false;
+
+  Future<void> _cikisSor() async {
+    if (_soruyor) return;
+    _soruyor = true;
+    final cik = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: AppColors.inkDeep,
+        title: Text('Uygulamadan çıkılsın mı?', style: AppText.body(17, weight: FontWeight.w700, color: AppColors.ivory)),
+        content: Text('Hafız Kardeşim kapanacak.', style: AppText.body(14, color: AppColors.muted)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Çık')),
+        ],
+      ),
+    );
+    _soruyor = false;
+    if (cik == true) await SystemNavigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = widget.me;
@@ -114,9 +136,15 @@ class _HafizAnaState extends State<HafizAna> {
       );
     }
     return PopScope(
-      canPop: _tab == 0,
+      // Geri: önce ana sekmeye döner; ana sekmedeyken "Uygulamadan çıkılsın mı?" diye sorar.
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _tab = 0);
+        if (didPop) return;
+        if (_tab != 0) {
+          setState(() => _tab = 0);
+        } else {
+          _cikisSor();
+        }
       },
       child: StreamBuilder<List<Bag>>(
         stream: me.isGuest ? const Stream.empty() : HocaService.baglarim(me.id),

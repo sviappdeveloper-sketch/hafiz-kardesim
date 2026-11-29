@@ -29,10 +29,11 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - Ezber Oku hızlı ve gerçek zamanlı olmalı. Okunmamış kelimeler asla gösterilmemeli. Doğru okunan kelime hata sayılmamalı. Seri (hadr) okuma hata üretmemeli. Tekrar okuma ve kendini düzeltme takip edilmeli.
 - Okuma sayfası düz beyaz olmalı, harflerin üstüne bir şey çizilmemeli. Besmele her zaman açık görünmeli. Sayfa yumuşak kaymalı, okuma sureden sureye kendiliğinden geçmeli.
 - Hoca ve öğrenci eşleşmesi yalnızca kadın–kadın veya erkek–erkek olabilir. Suistimal bildirimi var ve yönetici bunları görebiliyor.
-- Telefonun geri hareketi ana menüye doğru adım adım geri götürmeli. iPhone'da üstte geri oku olmalı.
+- Telefonun geri hareketi ana menüye doğru adım adım geri götürmeli; ana menüde "Uygulamadan çıkılsın mı?" sorulmalı. iPhone'da üstte geri oku olmalı.
 - Kurrâlar arasında Sudais olmayacak.
 
 ## Son işlemler (en yeni en üstte)
+- 2026-11-29: Ana menüdeyken geri yapınca "Uygulamadan çıkılsın mı?" soruluyor (yalnız Hafız Kardeşim; diğer sekmelerde geri önce ana menüye döner).
 - 2026-11-29: **Anlık bildirim** (uygulama kapalıyken de): `firebase_messaging` + `firebase/functions` (Cloud Functions, "hafiz" kod tabanı). Canlı ders daveti/kabulü, hoca-öğrenci isteği ve kabulü, yeni ödev, ödev teslimi, arkadaşlık isteği/kabulü, arkadaş mesajı. Anahtarlar `pushTokens/{uid}.hafiz` (yalnız sunucu okur). Yayın: `bildirim.yml` (sonuç `log-bildirim` dalında). Bir kerelik kurulum: Blaze planı + `tool/bildirim_kurulum.sh` (Cloud Shell) + iPhone için APNs anahtarı Firebase'e. Yayın olunca `app/push.hafiz=true` yazılır; uygulama arka plandayken yerel kopyasını göstermez.
 - 2026-11-29: **Ders hatırlatmaları**: Ayarlar › Bildirimler › Ders hatırlatmaları (varsayılan 08:30, 13:30, 20:30; saatler değiştirilebilir). Bugünün tekrarı, hocanın teslim edilmemiş ödevi, seri. O gün çalışıldıysa akşamki gelmez.
 - 2026-11-29: **Akıcılık**: Kur'an yazı tipleri `assets/google_fonts/` içinde (internetten inmiyor). Kur'an metni/meal ayrı işçide (compute) çözülüyor, açılışta hazırlanıyor. Mushaf görünümü sayfa başına RepaintBoundary, sayfa sayfa satır dizme, uzun bölümde kademeli çizim; kelime çerçeve payı sabit (işaret gelince satır zıplamaz). Ezber Oku kaydırması üst üste başlamıyor. Kulak iş parçacığı zayıf telefonda 2. Kur'an okuyucuda iki parmak büyütme diske her adımda yazmıyor.
