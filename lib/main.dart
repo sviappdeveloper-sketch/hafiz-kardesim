@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
 import 'services/notification_service.dart';
+import 'services/push_service.dart';
 import 'services/settings_service.dart';
 import 'services/update_service.dart';
 import 'services/widget_service.dart';
@@ -105,6 +106,7 @@ class _HatimKardesimAppState extends State<HatimKardesimApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navKey,
       title: 'Hafız Kardeşim',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,

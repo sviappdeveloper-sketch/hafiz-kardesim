@@ -79,6 +79,54 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     }
   }
 
+  /// Ders hatırlatma saatleri: dokununca saat değişir, × ile kalkar, + ile eklenir (en çok 5).
+  Widget _dersSaatleri() {
+    final saatler = [...SettingsService.dersSaatleri]..sort();
+    String yaz(int m) => '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+    Future<void> kaydet(List<int> l) async {
+      await SettingsService.setDersSaatleri(l);
+      if (mounted) setState(() {});
+      await NotificationService.dersPlanla();
+    }
+
+    Future<int?> sec(int m) async {
+      final s = await showTimePicker(context: context, initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60));
+      return s == null ? null : s.hour * 60 + s.minute;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Hatırlatma saatleri', style: AppText.body(13, color: AppColors.muted)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final m in saatler)
+            InputChip(
+              label: Text(yaz(m), style: AppText.body(14, weight: FontWeight.w700, color: AppColors.ivory)),
+              onPressed: () async {
+                final y = await sec(m);
+                if (y != null) await kaydet([...saatler.where((x) => x != m), y]);
+              },
+              onDeleted: saatler.length > 1 ? () => kaydet(saatler.where((x) => x != m).toList()) : null,
+            ),
+          if (saatler.length < 5)
+            ActionChip(
+              avatar: Icon(Icons.add, size: 18, color: AppColors.goldLight),
+              label: Text('Saat ekle', style: AppText.body(13, color: AppColors.ivory)),
+              onPressed: () async {
+                final y = await sec(17 * 60);
+                if (y != null) await kaydet([...saatler, y]);
+              },
+            ),
+        ]),
+        const SizedBox(height: 8),
+        Text('İlk saat: bugünün tekrarı · ara saatler: ödev ve kısa tekrar · son saat: ödev ya da serini koru. '
+            'O gün çalıştıysan akşam hatırlatması gelmez.',
+            style: AppText.body(12, color: AppColors.muted)),
+      ]),
+    );
+  }
+
   Future<void> _ensurePermission() async {
     if (_notifOn == true) return;
     final ok = await NotificationService.requestPermission();
@@ -372,6 +420,20 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                       ]),
                     ]),
                   ),
+                Divider(height: 1, color: AppColors.inkLine),
+                _Switch(
+                  icon: Icons.school_outlined,
+                  title: 'Ders hatırlatmaları',
+                  subtitle: 'Gün içinde bugünün tekrarı, hocanın ödevi ve serin için haber ver.',
+                  value: SettingsService.notifyDers,
+                  onChanged: (v) async {
+                    if (v) await _ensurePermission();
+                    await SettingsService.setNotifyDers(v);
+                    setState(() {});
+                    await NotificationService.dersPlanla();
+                  },
+                ),
+                if (SettingsService.notifyDers) _dersSaatleri(),
                 Divider(height: 1, color: AppColors.inkLine),
                 _Switch(
                   icon: Icons.mail_outline,

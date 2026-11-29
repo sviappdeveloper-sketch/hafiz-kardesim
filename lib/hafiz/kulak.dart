@@ -65,7 +65,11 @@ class Kulak {
       final tokens = await _kopyala('assets/asr/tokens.txt');
       final hazirPort = ReceivePort();
       _cevapPort = ReceivePort();
-      _isci = await Isolate.spawn(_isciAna, [hazirPort.sendPort, _cevapPort!.sendPort, model, tokens]);
+      // Model çekirdeklerin hepsini kaplarsa ekran çizimine işlemci kalmaz ve sayfa takılır:
+      // 8+ çekirdekli telefonda 4, daha zayıflarda 2 iş parçacığı.
+      final cekirdek = Platform.numberOfProcessors;
+      final ip = cekirdek >= 8 ? 4 : (cekirdek >= 6 ? 3 : 2);
+      _isci = await Isolate.spawn(_isciAna, [hazirPort.sendPort, _cevapPort!.sendPort, model, tokens, ip]);
       final ilk = await hazirPort.first.timeout(const Duration(seconds: 40));
       hazirPort.close();
       if (ilk is! SendPort) throw Exception('model yüklenemedi: $ilk');
@@ -249,6 +253,7 @@ void _isciAna(List<dynamic> a) {
   final cevap = a[1] as SendPort;
   final model = a[2] as String;
   final tokens = a[3] as String;
+  final isParcacigi = a.length > 4 ? a[4] as int : 2;
   late final so.OnlineRecognizer tanima;
   late so.OnlineStream akis;
   try {
@@ -258,7 +263,7 @@ void _isciAna(List<dynamic> a) {
       model: so.OnlineModelConfig(
         zipformer2Ctc: so.OnlineZipformer2CtcModelConfig(model: model),
         tokens: tokens,
-        numThreads: 4,
+        numThreads: isParcacigi,
         debug: false,
       ),
       decodingMethod: 'greedy_search',

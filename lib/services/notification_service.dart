@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -12,6 +13,9 @@ import 'package:timezone/timezone.dart' as tz;
 import '../models/models.dart';
 import 'hatim_service.dart';
 import '../hafiz/hoca_service.dart';
+import '../hafiz/kayit.dart';
+import '../hafiz/odev_ses.dart';
+import 'push_service.dart';
 import 'prayer_service.dart';
 import 'settings_service.dart';
 import 'social_service.dart';
@@ -22,16 +26,17 @@ import '../l10n/l10n.dart';
 /// - Cüz teslim tarihi hatırlatması (1 gün kala ve son gün)
 /// - Ezan vakti bildirimi (seçilen ile göre, önümüzdeki 5 gün)
 /// - Uygulama açıkken gelen arkadaşlık isteği, grup daveti ve destek yanıtı
+/// - Hafız: gün içi ders hatırlatmaları (bugünün tekrarı, hocanın ödevi, seri)
 ///
-/// Not: Uygulama tamamen kapalıyken sunucudan anlık bildirim göndermek Firebase'in ücretli
-/// planını (Cloud Functions) gerektirir; bu sürümde bildirimler cihazda planlanır.
+/// Uygulama kapalıyken gelen haberler (canlı ders daveti, ödev, teslim, istekler) sunucudan anlık
+/// bildirimle gelir: bkz. PushService ve firebase/functions.
 class NotificationService {
   NotificationService._();
 
   static final _plugin = FlutterLocalNotificationsPlugin();
   static bool _ready = false;
 
-  static const _ezanBase = 1000, _juzBase = 2000, _socialBase = 3000;
+  static const _ezanBase = 1000, _juzBase = 2000, _socialBase = 3000, _dersBase = 4000;
   static int _socialId = 0;
 
   /// Ezan bildirim sesleri: kimlik, ad. Ses bir Android kanalına bağlı olduğundan her ses
@@ -97,12 +102,23 @@ class NotificationService {
     try {
       tzdata.initializeTimeZones();
       tz.setLocalLocation(tz.getLocation('Europe/Istanbul'));
-      await _plugin.initialize(const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        iOS: DarwinInitializationSettings(
-            requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
-      ));
+      await _plugin.initialize(
+        const InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          iOS: DarwinInitializationSettings(
+              requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
+        ),
+        // Bildirime dokununca ilgili ekran açılır (ör. canlı ders daveti → ders).
+        onDidReceiveNotificationResponse: (r) => PushService.ac(r.payload),
+      );
       _ready = true;
+      // Sunucudan gelen anlık bildirimlerin kanalları (Android ayarlarında ayrı ayrı kapatılabilir).
+      await _android?.createNotificationChannel(const AndroidNotificationChannel('hafiz_canli', 'Canlı ders davetleri',
+          description: 'Hocan ya da öğrencin seni canlı derse çağırınca', importance: Importance.max));
+      await _android?.createNotificationChannel(const AndroidNotificationChannel('hafiz_anlik', 'Ödev ve istekler',
+          description: 'Yeni ödev, ödev teslimi, hoca/öğrenci ve arkadaşlık istekleri, mesajlar', importance: Importance.high));
+      final acilis = await _plugin.getNotificationAppLaunchDetails();
+      if (acilis?.didNotificationLaunchApp == true) PushService.ac(acilis!.notificationResponse?.payload);
       await _installIosSounds();
     } catch (e) {
       debugPrint('Bildirim başlatılamadı: $e');
@@ -261,7 +277,9 @@ class NotificationService {
     await init();
     if (!_ready) return;
     await stop();
+    _me = me;
     _watchSocial(me);
+    Kayit.i.addListener(_dersDegisti);
     unawaited(rescheduleEzan());
   }
 
@@ -272,6 +290,12 @@ class NotificationService {
       await s.cancel();
     }
     _socialSubs.clear();
+    Kayit.i.removeListener(_dersDegisti);
+    _dersT?.cancel();
+    if (_me != null) {
+      _me = null;
+      await _cancelRange(_dersBase, 60);
+    }
   }
 
   static Future<void> _planJuz(List<Juz> list) async {
@@ -320,6 +344,15 @@ class NotificationService {
         }
       }
       baglar = gelen.map((b) => b.id).toSet();
+      // Öğrencisi olduğum bağlardaki ödevler: akşam hatırlatmasında kullanılır.
+      final od = [
+        for (final b in list)
+          if (b.durum == 'kabul' && b.ogrenci == me.id && b.odev != null) (b.id, (b.odev!['etiket'] ?? '') as String, OdevSes.odevTs(b))
+      ];
+      if (od.toString() != _odevler.toString()) {
+        _odevler = od;
+        _dersDegisti();
+      }
     }, onError: (_) {}));
 
     _socialSubs.add(HocaService.canlilarim(me.id).listen((list) {
@@ -328,7 +361,8 @@ class NotificationService {
         for (final c in davet.where((c) => !canlilar!.contains(c.id))) {
           final karsi = c.hoca == me.id ? c.ogrenci : c.hoca;
           _social('Canlı ders daveti',
-              c.hoca == me.id ? '${c.ad(karsi)} sana ezber dinletmek istiyor.' : 'Hocan ${c.ad(karsi)} seni dinlemek istiyor.');
+              c.hoca == me.id ? '${c.ad(karsi)} sana ezber dinletmek istiyor.' : 'Hocan ${c.ad(karsi)} seni dinlemek istiyor.',
+              yuk: 'canli:${c.id}', canli: true);
         }
       }
       canlilar = davet.map((c) => c.id).toSet();
@@ -372,11 +406,130 @@ class NotificationService {
     }
   }
 
-  static Future<void> _social(String title, String body) async {
+  static bool get _ekranda => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  static final _canliChannel = AndroidNotificationDetails('hafiz_canli', 'Canlı ders davetleri',
+      channelDescription: 'Hocan ya da öğrencin seni canlı derse çağırınca',
+      importance: Importance.max, priority: Priority.max, category: AndroidNotificationCategory.call);
+
+  static Future<void> _social(String title, String body, {String? yuk, bool canli = false}) async {
     if (!SettingsService.notifySocial) return;
+    // Sunucu anlık bildirimi açıksa uygulama arka plandayken aynı haber oradan gelir: iki kez gösterilmez.
+    if (PushService.sunucuAcik && !_ekranda) return;
     try {
       await _plugin.show(_socialBase + (_socialId++ % 100), title, body,
-          NotificationDetails(android: _socialChannel, iOS: const DarwinNotificationDetails()));
+          NotificationDetails(android: canli ? _canliChannel : _socialChannel, iOS: const DarwinNotificationDetails()),
+          payload: yuk);
     } catch (_) {}
+  }
+
+  /// Uygulama ekrandayken gelen anlık (sunucu) bildirimini gösterir.
+  static Future<void> anlik(String title, String body, {String? yuk}) async {
+    await init();
+    if (!_ready) return;
+    try {
+      await _plugin.show(
+          _socialBase + (_socialId++ % 100),
+          title,
+          body,
+          NotificationDetails(
+              android: AndroidNotificationDetails('hafiz_anlik', 'Ödev ve istekler',
+                  importance: Importance.high, priority: Priority.high),
+              iOS: const DarwinNotificationDetails()),
+          payload: yuk);
+    } catch (_) {}
+  }
+
+  // ---------------- Ders hatırlatmaları (Hafız) ----------------
+
+  static AppUser? _me;
+  static Timer? _dersT;
+  static List<(String, String, int)> _odevler = const [];
+
+  static final _dersChannel = AndroidNotificationDetails('ders', 'Ders hatırlatmaları',
+      channelDescription: 'Gün içinde tekrar, ödev ve seri hatırlatmaları', importance: Importance.high, priority: Priority.high);
+
+  /// Ezber kaydı ya da ödev değişince hatırlatmalar (kısa bir beklemeyle, toplu) yeniden kurulur.
+  static void _dersDegisti() {
+    _dersT?.cancel();
+    _dersT = Timer(const Duration(seconds: 2), () => dersPlanla());
+  }
+
+  /// Öğrenci ödevi teslim edince çağrılır: o ödev için hatırlatma kalkar.
+  static Future<void> odevTeslimEdildi(String bagId, int odevTs) async {
+    await SettingsService.prefs.setInt('hfOdevTeslim_$bagId', odevTs);
+    _dersDegisti();
+  }
+
+  /// Önümüzdeki 7 günün ders hatırlatmalarını kurar. Saatler ayarlardan seçilir (varsayılan
+  /// 08:30, 13:30, 20:30). İçerik o güne göre: bekleyen tekrar sayısı, hocanın teslim edilmemiş
+  /// ödevi, seri. O gün zaten çalışıldıysa akşamki "serini koru" hatırlatması gelmez.
+  static Future<void> dersPlanla() async {
+    await init();
+    if (!_ready) return;
+    await _cancelRange(_dersBase, 60);
+    final me = _me;
+    if (me == null || me.isGuest || !SettingsService.notifyDers) return;
+    final k = Kayit.i;
+    if (k.uid != me.id) return;
+    final saatler = [...SettingsService.dersSaatleri]..sort();
+    if (saatler.isEmpty) return;
+    final p = SettingsService.prefs;
+    final odev = [
+      for (final o in _odevler)
+        if (p.getInt('hfOdevTeslim_${o.$1}') != o.$3) o.$2
+    ];
+    final now = DateTime.now();
+    final bugun = DateTime(now.year, now.month, now.day);
+    final bugunCalisti = (k.gun(bugun.millisecondsSinceEpoch)['ss'] ?? 0) > 0;
+    final seri = k.seri;
+    final hedef = Kayit.hedef;
+    var id = _dersBase;
+    for (var g = 0; g < 7; g++) {
+      final gun = DateTime(bugun.year, bugun.month, bugun.day + g);
+      final gunSonu = DateTime(gun.year, gun.month, gun.day + 1).millisecondsSinceEpoch;
+      // O güne kadar vadesi gelecek tekrarlar (arada tekrar yapılırsa açılışta yeniden hesaplanır).
+      final tekrar = k.ay.values.where((r) => r.due > 0 && r.due < gunSonu).length;
+      for (var s = 0; s < saatler.length; s++) {
+        final at = gun.add(Duration(minutes: saatler[s]));
+        if (at.isBefore(now)) continue;
+        final son = s == saatler.length - 1 && saatler.length > 1;
+        final ilk = s == 0;
+        String? baslik, metin;
+        if (son) {
+          if (g == 0 && bugunCalisti && odev.isEmpty) continue;
+          if (odev.isNotEmpty) {
+            baslik = '📖 Hocanın ödevi seni bekliyor';
+            metin = '${odev.first}${odev.length > 1 ? ' ve ${odev.length - 1} ödev daha' : ''} · Okuyup "Dersi bitirdim"e basmayı unutma.';
+          } else if (seri > 0) {
+            baslik = '🌙 Serini koru: $seri gün';
+            metin = 'Bugün birkaç ayet okuyup ezberine bak; serin bozulmasın.';
+          } else {
+            baslik = '🌙 Bugün ezberine baktın mı?';
+            metin = 'Yatmadan önce birkaç ayet dinlet; günlük hedefin $hedef ayet.';
+          }
+        } else if (ilk) {
+          if (tekrar > 0) {
+            baslik = '🔁 Bugünün tekrarı hazır';
+            metin = '$tekrar ayet tekrar vaktinde. Sabah zihni en taze vakit.';
+          } else {
+            baslik = '☀️ Günaydın, hâfız kardeşim';
+            metin = 'Bugünün hedefi $hedef ayet. Yeni ezbere birkaç dakika ayır.';
+          }
+        } else {
+          if (odev.isNotEmpty) {
+            baslik = '📖 Ödev hatırlatması';
+            metin = '${odev.first} · Hocana dinletmeden önce bir kez tekrar et.';
+          } else if (tekrar > 0) {
+            baslik = '🔁 Kısa bir tekrar';
+            metin = '$tekrar ayet tekrar bekliyor. Beş dakika yeter.';
+          } else {
+            continue;
+          }
+        }
+        if (id >= _dersBase + 60) break;
+        await _schedule(id++, baslik, metin, at, _dersChannel);
+      }
+    }
   }
 }

@@ -5,6 +5,7 @@ import '../widgets/guest.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
+import '../services/push_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ornaments.dart';
 import 'auth_screens.dart';
@@ -23,6 +24,8 @@ void _startNotifications(AppUser me) {
   if (_notifyUid == me.id) return;
   _notifyUid = me.id;
   NotificationService.start(me);
+  // Telefona anlık bildirim (uygulama kapalıyken de): bu telefonun anahtarı kaydedilir.
+  PushService.start(me);
 }
 
 /// Oturum durumuna göre giriş ekranını ya da ana sayfayı gösterir.
@@ -43,6 +46,7 @@ class AuthGate extends StatelessWidget {
             _notifyUid = null;
             _privateSaved = false;
             NotificationService.stop();
+            PushService.stop();
           }
           return const LoginScreen();
         }

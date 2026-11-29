@@ -97,6 +97,20 @@ class SettingsService {
   static double get qiblaCorrection => _p.getDouble('kibleDuzeltme') ?? 0;
   static Future<void> setQiblaCorrection(double v) => _p.setDouble('kibleDuzeltme', v);
 
+  /// Hafız: gün içi ders hatırlatmaları (tekrar, ödev, seri).
+  static bool get notifyDers => _p.getBool('notifyDers') ?? true;
+  static Future<void> setNotifyDers(bool v) => _p.setBool('notifyDers', v);
+
+  /// Ders hatırlatma saatleri: gün başından dakika (varsayılan 08:30, 13:30, 20:30).
+  static List<int> get dersSaatleri {
+    final s = _p.getStringList('dersSaatleri');
+    if (s == null) return const [510, 810, 1230];
+    return [for (final x in s) int.tryParse(x) ?? -1]..removeWhere((x) => x < 0 || x >= 1440);
+  }
+
+  static Future<void> setDersSaatleri(List<int> v) =>
+      _p.setStringList('dersSaatleri', [for (final x in (v.toSet().toList()..sort())) '$x']);
+
   static bool get notifySocial => _p.getBool('notifySocial') ?? true;
   static Future<void> setNotifySocial(bool v) => _p.setBool('notifySocial', v);
 }

@@ -11,6 +11,7 @@ import '../../hafiz/kuran.dart';
 import '../../hafiz/odev_ses.dart';
 import '../../hafiz/ses.dart';
 import '../../hafiz/yedek.dart';
+import '../../services/notification_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/ornaments.dart';
@@ -125,9 +126,24 @@ class _OkuEkraniState extends State<OkuEkrani> {
       // Okunan satır ekranın rahat bölgesindeyse kaydırılmaz.
       if (y > h * .12 && y < h * .58) return;
     }
-    Scrollable.ensureVisible(c,
-        alignment: .38, duration: const Duration(milliseconds: 900), curve: Curves.easeInOutCubic);
+    // Süren kaydırma yeniden başlatılmaz (her yeni kelimede baştan başlayınca sayfa titriyordu);
+    // bitince gerekiyorsa bir kez daha bakılır.
+    if (_kayiyor) {
+      _yenidenKaydir = true;
+      return;
+    }
+    _kayiyor = true;
+    Scrollable.ensureVisible(c, alignment: .38, duration: const Duration(milliseconds: 700), curve: Curves.easeOutCubic)
+        .whenComplete(() {
+      _kayiyor = false;
+      if (_yenidenKaydir && mounted) {
+        _yenidenKaydir = false;
+        _kaydir();
+      }
+    });
   }
+
+  bool _kayiyor = false, _yenidenKaydir = false;
 
   void _sonra() {
     _uzatGerekirse();
@@ -354,6 +370,8 @@ class _OkuEkraniState extends State<OkuEkrani> {
         ilerleme: (v) => ilerleme.value = v,
       );
       tamam = true;
+      // Bu ödev için akşam hatırlatması artık gelmez.
+      NotificationService.odevTeslimEdildi(b.id, OdevSes.odevTs(b));
     } catch (e) {
       if (mounted) showSnack(context, 'Gönderilemedi: ${errorText(e)}. Sonucun telefonuna kaydedildi.');
     }

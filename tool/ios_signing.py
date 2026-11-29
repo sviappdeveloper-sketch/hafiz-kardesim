@@ -83,6 +83,35 @@ try:
 except urllib.error.HTTPError as e:
     print("Apple ile Giriş yeteneği zaten açık ya da açılamadı:", e.code)
 
+# 2b) Anlık bildirim (Push Notifications) yeteneği: açılabildiyse uygulamanın yetki dosyasına
+# aps-environment eklenir. Açılamazsa eklenmez (profil bu yetkiyi içermezse imza bozulurdu).
+push_ok = False
+try:
+    call("POST", "/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
+         "attributes": {"capabilityType": "PUSH_NOTIFICATIONS"},
+         "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle["id"]}}}}}, quiet=True)
+    print("Anlık bildirim yeteneği açıldı")
+    push_ok = True
+except urllib.error.HTTPError as e:
+    print("Anlık bildirim yeteneği zaten açık ya da açılamadı:", e.code)
+if not push_ok:
+    try:
+        caps = call("GET", f"/bundleIds/{bundle['id']}/bundleIdCapabilities")["data"]
+        push_ok = any(c["attributes"].get("capabilityType") == "PUSH_NOTIFICATIONS" for c in caps)
+    except Exception as e:  # noqa: BLE001
+        print("Yetenekler okunamadı:", e)
+ent = os.path.join("ios", "Runner", "Runner.entitlements")
+if push_ok and os.path.exists(ent):
+    import plistlib
+    with open(ent, "rb") as f:
+        d = plistlib.load(f)
+    d["aps-environment"] = "production"
+    with open(ent, "wb") as f:
+        plistlib.dump(d, f)
+    print("Yetki dosyasına aps-environment eklendi")
+elif not push_ok:
+    print("UYARI: Anlık bildirim yeteneği yok; iPhone'a anlık bildirim gelmez.")
+
 # 3) App Store Connect uygulama kaydı (API ile açılamaz; yoksa yükleme başarısız olur)
 apps = call("GET", f"/apps?filter[bundleId]={BUNDLE}")["data"]
 if apps:

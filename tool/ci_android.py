@@ -62,6 +62,11 @@ if 'android.speech.RecognitionService' not in m:
         m = m.replace('<queries>', '<queries>\n' + niyet, 1)
     else:
         m = m.replace('<application', '<queries>\n' + niyet + '    </queries>\n    <application', 1)
+# Telefona anlık bildirim (Firebase Cloud Messaging): sunucudan gelen bildirimlerin varsayılan kanalı.
+if 'default_notification_channel_id' not in m:
+    m = m.replace('    </application>',
+                  '        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="hafiz_anlik" />\n'
+                  '    </application>', 1)
 if 'enableOnBackInvokedCallback' not in m:
     m = m.replace('<application', '<application\n        android:enableOnBackInvokedCallback="true"', 1)
 manifest.write_text(m)

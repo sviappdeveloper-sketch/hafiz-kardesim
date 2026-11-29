@@ -23,6 +23,8 @@ dependencies:
   shared_preferences: ^2.3.2
   google_sign_in: ^6.2.2
   flutter_local_notifications: ^17.2.4
+  # Telefona anlık bildirim (uygulama kapalıyken de): canlı ders daveti, ödev, teslim, istekler.
+  firebase_messaging: ^15.1.3
   timezone: ^0.9.4
   path_provider: ^2.1.4
   home_widget: ^0.7.0
@@ -56,6 +58,8 @@ flutter:
     - assets/logo/
     - assets/quran/
     - assets/asr/
+    # Kur'an yazı tipleri uygulamanın içinde: ilk açılışta internetten indirilmez, sayfa beklemez/kaymaz.
+    - assets/google_fonts/
 
 flutter_launcher_icons:
   android: true

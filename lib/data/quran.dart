@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Bir ayet: sure, ayet no, cüz, mushaf sayfası (Medine mushafı) ve metin.
@@ -35,13 +36,29 @@ class Quran {
     return (w.take(4).join(' '), w.skip(4).join(' '));
   }
 
-  static Future<void> _load() async {
-    if (_ayahs != null) return;
-    final raw = await rootBundle.loadString('assets/quran/quran.json');
+  static Future<void>? _loading;
+
+  /// Metin ayrı bir işçide çözülür (2,5 MB JSON): Kur'an ekranı açılırken arayüz donmaz.
+  static Future<void> _load() {
+    if (_ayahs != null) return Future.value();
+    return _loading ??= () async {
+      final raw = await rootBundle.loadString('assets/quran/quran.json');
+      final r = await compute(_parse, raw);
+      _surahNames = r.$1;
+      if (r.$3 != null) _basmala = r.$3!;
+      _ayahs = r.$2;
+    }()
+        .catchError((Object e) {
+      _loading = null;
+      throw e;
+    });
+  }
+
+  static (List<String>, List<Ayah>, String?) _parse(String raw) {
     final d = jsonDecode(raw) as Map<String, dynamic>;
-    _surahNames = [for (final s in d['surahs'] as List) (s as List)[1] as String];
+    final names = [for (final s in d['surahs'] as List) (s as List)[1] as String];
     String? header;
-    _ayahs = [
+    final ayahs = [
       for (final a in d['ayahs'] as List)
         () {
           final l = a as List;
@@ -59,7 +76,7 @@ class Quran {
           return Ayah(s, n, l[2] as int, l[3] as int, t);
         }()
     ];
-    if (header != null) _basmala = header!;
+    return (names, ayahs, header);
   }
 
   static String surahName(int s) => _surahNames![s - 1];

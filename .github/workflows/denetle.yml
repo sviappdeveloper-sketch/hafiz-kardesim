@@ -1,0 +1,66 @@
+name: Denetle (dal)
+# main dışındaki çalışma dallarında kod denetimi, testler ve deneme APK'sı (yayına gitmez).
+# Böylece değişiklikler main'e alınmadan önce derlendiği görülür; ayın 1/15 derlemesi bozulmaz.
+# Sonuç "log-denetle" dalındaki SONUC.txt dosyasına yazılır.
+on:
+  push:
+    branches-ignore: [main, apk, aab, 'log*', asc-gonder, ekran, ios-dene, ios-yayin, model-yokla, web-surumu]
+    paths: ['lib/**', 'test/**', 'assets/**', 'tool/**', 'pubspec.yaml', '.github/workflows/denetle.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  denetle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Disk alanı aç
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/lib/node_modules /opt/microsoft /opt/google/chrome /usr/local/share/chromium || true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Platform dosyaları
+        run: flutter create --org com.sviapp --project-name hafiz_kardesim --platforms android,ios . 2>&1 | tail -3
+      - name: Ses tanıma modeli
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: bash tool/model_indir.sh > /tmp/model.txt 2>&1 || { tail -20 /tmp/model.txt; exit 1; }
+      - name: Paketler
+        run: flutter pub get > /tmp/pub.txt 2>&1 || { cat /tmp/pub.txt; exit 1; }
+      - name: Android ayarları
+        run: python3 tool/ci_android.py > /tmp/ci.txt 2>&1 || { cat /tmp/ci.txt; exit 1; }
+      - name: Kod denetimi
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings > /tmp/analyze.txt 2>&1
+      - name: Testler
+        run: flutter test > /tmp/test.txt 2>&1
+      - name: Deneme APK (imzasız, yalnız derlendiğini görmek için)
+        run: |
+          W=android/gradle/wrapper/gradle-wrapper.properties
+          sed -i -E 's#^distributionUrl=.*/(gradle-[0-9.]+-(all|bin)\.zip)#distributionUrl=https\\://services.gradle.org/distributions/\1#' $W
+          flutter build apk --debug --target-platform android-arm64 > /tmp/apk.txt 2>&1
+      - name: Sonucu log-denetle dalına yaz
+        if: always()
+        run: |
+          mkdir -p /tmp/log && cd /tmp/log
+          {
+            echo "durum: ${{ job.status }}  dal: ${GITHUB_REF_NAME}  commit: ${GITHUB_SHA::7}  $(date -u)"
+            echo; echo "== analyze (hata/uyarı)"; grep -E "^ *(error|warning) " /tmp/analyze.txt 2>/dev/null | head -60
+            echo; echo "== test (son satırlar)"; tail -40 /tmp/test.txt 2>/dev/null
+            echo; echo "== apk (son satırlar)"; tail -60 /tmp/apk.txt 2>/dev/null
+            echo; echo "== pub"; tail -15 /tmp/pub.txt 2>/dev/null
+          } > SONUC.txt
+          cp /tmp/analyze.txt /tmp/test.txt /tmp/apk.txt . 2>/dev/null || true
+          git init -q -b log-denetle
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A && git commit -qm "denetle: ${{ job.status }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" log-denetle

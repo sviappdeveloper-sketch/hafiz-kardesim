@@ -439,6 +439,19 @@ service cloud.firestore {
       allow delete: if signedIn() && me() in resource.data.uyeler;
     }
 
+    // Telefona anlık bildirim anahtarları (FCM). Yalnız sunucu (Cloud Functions) okur; üye yalnız
+    // kendi belgesine, uygulamaya göre ayrı alanda (hafiz / hatim) en çok 20 telefon yazabilir.
+    match /pushTokens/{userId} {
+      allow read: if false;
+      allow create, update: if signedIn() && me() == userId && !isGuest()
+        && request.resource.data.keys().hasOnly(['hafiz', 'hatim'])
+        && request.resource.data.get('hafiz', {}) is map
+        && request.resource.data.get('hafiz', {}).size() <= 20
+        && request.resource.data.get('hatim', {}) is map
+        && request.resource.data.get('hatim', {}).size() <= 20;
+      allow delete: if signedIn() && me() == userId;
+    }
+
     // Yöneticiden genel mesajlar (Hatim Kardeşim › Yönetim › Duyuru). Herkes okur, yalnızca yönetici yazar/siler.
     match /duyurular/{id} {
       allow read: if signedIn();

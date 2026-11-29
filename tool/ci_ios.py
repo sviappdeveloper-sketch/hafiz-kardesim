@@ -40,8 +40,8 @@ info["NSMotionUsageDescription"] = "Kıble pusulasının yönü göstermesi içi
 # Kıble pusulası yönü iOS'un konum servisinden (CLLocationManager yön bilgisi) alır.
 info["NSLocationWhenInUseUsageDescription"] = "Kıble pusulasının doğru yönü göstermesi için cihazın pusula bilgisi kullanılır; konumunuz kaydedilmez."
 info["UIRequiresFullScreen"] = False
-# Hafız Kardeşim arka planda ses çalmaz: arka plan modu istenmez.
-info.pop("UIBackgroundModes", None)
+# Hafız Kardeşim arka planda ses çalmaz; yalnızca anlık bildirim (FCM) için uzaktan bildirim modu.
+info["UIBackgroundModes"] = ["remote-notification"]
 info.pop("UISupportedInterfaceOrientations~ipad", None)
 
 # Google ile giriş için ters istemci kimliği URL şeması.

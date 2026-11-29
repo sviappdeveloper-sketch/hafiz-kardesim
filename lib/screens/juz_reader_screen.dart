@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -65,13 +67,21 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
 
   @override
   void dispose() {
+    _sizeSave?.cancel();
+    SettingsService.prefs.setDouble('readerSize', _size);
     _pc?.dispose();
     super.dispose();
   }
 
+  Timer? _sizeSave;
+
+  /// İki parmakla büyütürken her adımda diske yazılmaz: durunca bir kez kaydedilir.
   void _setSize(double s) {
-    setState(() => _size = s.clamp(18, 40));
-    SettingsService.prefs.setDouble('readerSize', _size);
+    final v = s.clamp(18, 40).toDouble();
+    if (v == _size) return;
+    setState(() => _size = v);
+    _sizeSave?.cancel();
+    _sizeSave = Timer(const Duration(milliseconds: 400), () => SettingsService.prefs.setDouble('readerSize', _size));
   }
 
   Future<void> _finish() async {
@@ -102,14 +112,18 @@ class _JuzReaderScreenState extends State<JuzReaderScreen> {
     }
   }
 
+  final _styles = <String, TextStyle>{};
+
   TextStyle _quranStyle(double size, {Color? color}) {
     final c = color ?? _ink;
     final height = _font == 0 ? 2.05 : (_font == 3 ? 1.75 : 1.9);
-    try {
-      return GoogleFonts.getFont(fonts[_font], fontSize: _font == 3 ? size * 1.15 : size, color: c, height: height);
-    } catch (_) {
-      return GoogleFonts.amiri(fontSize: size, color: c, height: 2.0);
-    }
+    return _styles.putIfAbsent('$_font|$size|${c.toARGB32()}', () {
+      try {
+        return GoogleFonts.getFont(fonts[_font], fontSize: _font == 3 ? size * 1.15 : size, color: c, height: height);
+      } catch (_) {
+        return GoogleFonts.amiri(fontSize: size, color: c, height: 2.0);
+      }
+    });
   }
 
   void _options() {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Bir ayet: sure, ayet no, cüz, Medine mushafı sayfası ve (sure başı besmelesi ayrılmış) metin.
@@ -20,14 +21,38 @@ class Kuran {
   static bool get hazir => a.isNotEmpty;
   static const besmele = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
 
-  static Future<void> yukle() async {
-    if (hazir) return;
-    final d = jsonDecode(await rootBundle.loadString('assets/quran/quran.json')) as Map<String, dynamic>;
-    _arap = [for (final s in d['surahs'] as List) ((s as List)[1] as String).replaceFirst(RegExp(r'^سُورَةُ\s*'), '')];
-    final bare = RegExp('[ً-ٰٟۖ-ۭ]');
+  static Future<void>? _yukleniyor;
+
+  /// Metni yükler. 2,5 MB'lık JSON arka planda (ayrı işçide) çözülür: ekran donmaz.
+  static Future<void> yukle() {
+    if (hazir) return Future.value();
+    return _yukleniyor ??= _yukle().catchError((Object e) {
+      _yukleniyor = null;
+      throw e;
+    });
+  }
+
+  static Future<void> _yukle() async {
+    final ham = await rootBundle.loadString('assets/quran/quran.json');
+    final r = await compute(_coz, ham);
+    _arap = r.$2;
+    for (var s = 1; s <= 114; s++) {
+      _say[s] = r.$3[s];
+    }
+    for (var s = 1; s <= 114; s++) {
+      _bas[s + 1] = _bas[s] + _say[s];
+    }
+    a = r.$1;
+  }
+
+  static (List<Ayet>, List<String>, List<int>) _coz(String ham) {
+    final d = jsonDecode(ham) as Map<String, dynamic>;
+    final arap = [for (final s in d['surahs'] as List) ((s as List)[1] as String).replaceFirst(RegExp(r'^سُورَةُ\s*'), '')];
+    final bare = RegExp('[ً-ٰٟۖ-ۭ]');
     String b(String w) => w.replaceAll(bare, '').replaceAll('ٱ', 'ا');
     const bsm = ['بسم', 'الله', 'الرحمن', 'الرحيم'];
     final list = <Ayet>[];
+    final say = List.filled(115, 0);
     for (final x in d['ayahs'] as List) {
       final l = x as List;
       final s = l[0] as int, n = l[1] as int;
@@ -37,12 +62,9 @@ class Kuran {
         if (w.length > 4 && [for (var i = 0; i < 4; i++) b(w[i])].join(' ') == bsm.join(' ')) t = w.skip(4).join(' ');
       }
       list.add(Ayet(s, n, l[2] as int, l[3] as int, t));
-      _say[s] = n;
+      say[s] = n;
     }
-    for (var s = 1; s <= 114; s++) {
-      _bas[s + 1] = _bas[s] + _say[s];
-    }
-    a = list;
+    return (list, arap, say);
   }
 
   static int ayetSayisi(int s) => _say[s];
@@ -57,9 +79,13 @@ class Kuran {
 
   static Future<List<String>> meal() async {
     if (_meal != null) return _meal!;
-    final d = jsonDecode(await rootBundle.loadString('assets/quran/meal_diyanet.json')) as Map<String, dynamic>;
-    _meal = [for (final x in d['ayahs'] as List) (x as List)[2] as String];
+    _meal = await compute(_mealCoz, await rootBundle.loadString('assets/quran/meal_diyanet.json'));
     return _meal!;
+  }
+
+  static List<String> _mealCoz(String ham) {
+    final d = jsonDecode(ham) as Map<String, dynamic>;
+    return [for (final x in d['ayahs'] as List) (x as List)[2] as String];
   }
 
   /// "Bakara 1–5", "Bakara 285 – Âl-i İmrân 3" ya da parça parça liste.

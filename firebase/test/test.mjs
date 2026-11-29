@@ -69,6 +69,13 @@ await t('canlı ders bey–bey', true, () => setDoc(doc(A, 'hafizCanli', 'c1'), 
 await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'hafizBag', 'A_K2'), { ...bag('A', 'K2', 'A'), durum: 'kabul' }));
 await t('eski karışık bağda canlı ders', false, () => setDoc(doc(A, 'hafizCanli', 'c2'), { hoca: 'A', ogrenci: 'K2', uyeler: ['A', 'K2'], baslatan: 'A', durum: 'davet' }));
 
+// ---------- Bildirim anahtarları ----------
+await t('kendi bildirim anahtarını yazar', true, () => setDoc(doc(A, 'pushTokens', 'A'), { hafiz: { tokA1: serverTimestamp() } }, { merge: true }));
+await t('başkasının anahtarını yazamaz', false, () => setDoc(doc(X, 'pushTokens', 'A'), { hafiz: { tokX: serverTimestamp() } }, { merge: true }));
+await t('anahtarları kimse okuyamaz (sahibi de)', false, () => getDoc(doc(A, 'pushTokens', 'A')));
+await t('fazladan alan yazılamaz', false, () => setDoc(doc(A, 'pushTokens', 'A'), { hafiz: {}, x: 1 }, { merge: true }));
+await t('kendi anahtar belgesini siler', true, () => deleteDoc(doc(A, 'pushTokens', 'A')));
+
 await env.cleanup();
 console.log(`\n${ok} geçti, ${bad} başarısız`);
 process.exit(bad ? 1 : 0);

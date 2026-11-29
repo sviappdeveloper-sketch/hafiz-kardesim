@@ -3,9 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../hafiz/kuran.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ornaments.dart';
 import 'auth_gate.dart';
+import 'hafiz/ortak.dart' show arapYaziHazirla;
 
 /// Hafif açılış: koyu zeminde logonun merkezinden açılan حافظ logosu,
 /// ardından uygulama yumuşakça açılır. Ekrana dokununca hemen geçilir.
@@ -42,6 +44,10 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   }
 
   Future<void> _begin() async {
+    // Açılış animasyonu sürerken Kur'an metni (arka planda) ve ayet yazı tipi hazırlanır:
+    // Ezber Oku / Kur'an sayfası ilk açılışta beklemez, yazı sonradan kaymaz.
+    unawaited(Kuran.yukle().catchError((_) {}));
+    unawaited(arapYaziHazirla());
     await Future.wait<void>([
       precacheImage(_logoAsset, context),
       Future<void>.delayed(const Duration(milliseconds: 300)),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -166,23 +168,36 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   @override
   void dispose() {
+    _sizeSave?.cancel();
+    SettingsService.prefs.setDouble('readerSize', _size);
     if (_full) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _pc.dispose();
     super.dispose();
   }
 
+  Timer? _sizeSave;
+
+  /// İki parmakla büyütürken her adımda diske yazılmaz (kasma yapıyordu): durunca bir kez kaydedilir.
   void _setSize(double s) {
-    setState(() => _size = s.clamp(16, 48));
-    SettingsService.prefs.setDouble('readerSize', _size);
+    final v = s.clamp(16, 48).toDouble();
+    if (v == _size) return;
+    setState(() => _size = v);
+    _sizeSave?.cancel();
+    _sizeSave = Timer(const Duration(milliseconds: 400), () => SettingsService.prefs.setDouble('readerSize', _size));
   }
 
+  final _styles = <String, TextStyle>{};
+
+  /// Ayet yazısı; her kelime/ayet için yazı tipi yeniden aranmasın diye önbellekte.
   TextStyle _q(double size, {Color? color}) {
     final c = color ?? _ink;
-    try {
-      return GoogleFonts.getFont(fonts[_font], fontSize: _font == 3 ? size * 1.15 : size, color: c, height: _font == 0 ? 2.05 : 1.9);
-    } catch (_) {
-      return GoogleFonts.amiri(fontSize: size, color: c, height: 2.0);
-    }
+    return _styles.putIfAbsent('$_font|$size|${c.toARGB32()}', () {
+      try {
+        return GoogleFonts.getFont(fonts[_font], fontSize: _font == 3 ? size * 1.15 : size, color: c, height: _font == 0 ? 2.05 : 1.9);
+      } catch (_) {
+        return GoogleFonts.amiri(fontSize: size, color: c, height: 2.0);
+      }
+    });
   }
 
   void _toggleMeal(bool available) {
@@ -289,10 +304,12 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                         setState(() => _ix = i);
                         SettingsService.prefs.setInt(QuranScreen.lastKey, i);
                       },
-                      itemBuilder: (context, i) => SingleChildScrollView(
+                      itemBuilder: (context, i) => RepaintBoundary(
+                        child: SingleChildScrollView(
                         padding: EdgeInsets.fromLTRB(
                             12, _full ? 12 + MediaQuery.paddingOf(context).top : 8, 12, 16 + MediaQuery.paddingOf(context).bottom),
                         child: _meal && mealOk ? _mealPage(pages[i]) : _page(pages[i]),
+                        ),
                       ),
                     ),
                   );

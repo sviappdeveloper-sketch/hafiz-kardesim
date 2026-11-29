@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -96,6 +98,9 @@ class _YaziTipiSeciciState extends State<YaziTipiSecici> {
             borderRadius: BorderRadius.circular(12),
             onTap: () async {
               await HfAyar.setFont(t.$1);
+              // Yeni yazı tipi yüklenmeden sayfa dizilmez (kelimeler yanlış ölçülüp satırlar kaymasın).
+              await arapYaziHazirla();
+              if (!mounted) return;
               setState(() {});
               widget.onChanged?.call();
             },
@@ -140,7 +145,14 @@ Color durumRengi(int st) => switch (st) {
 
 /// Gizli/açık kelimelerden oluşan mushaf görünümü (sağdan sola).
 /// [hepsiAcik]: hoca görünümü — bütün kelimeler görünür, durumlar renkle gösterilir.
-class MushafGorunum extends StatelessWidget {
+///
+/// Akıcılık için (Tarteel, Quran.com gibi sayfa sayfa çalışan uygulamalar örnek alındı):
+/// - Her mushaf sayfası ayrı bir katmanda çizilir (RepaintBoundary): bir kelime açılınca yalnızca
+///   o sayfa yeniden boyanır, cüzün geri kalanı dokunulmadan kalır.
+/// - Sayfaların satırlara bölünmesi sayfa sayfa ve gerektiğinde yapılır; uzun bölümlerde (cüz)
+///   ekran önce okunan yerin çevresiyle açılır, sonraki sayfalar kare kare eklenir. Ekran donmaz.
+/// - Kelimelerin çerçeve payı hep ayrılmıştır: işaret gelince satır büyümez, alttaki satırlar zıplamaz.
+class MushafGorunum extends StatefulWidget {
   const MushafGorunum({
     super.key,
     required this.w,
@@ -180,8 +192,98 @@ class MushafGorunum extends StatelessWidget {
           _ => yazi,
         };
 
-  /// Kelime listesine bağlı önbellek: dizin → (imza, hazır widget).
-  static final _onbellekler = Expando<Map<int, (int, Widget)>>();
+  /// Tarteel tarzı hata işaretleri: yazı mürekkep renginde kalır, altı/arkası renkli vurgulanır.
+  static Color? vurguRengi(int st) => switch (st) {
+        KD.hata => const Color(0xFFE53935),
+        KD.atla => const Color(0xFFF29900),
+        KD.ipucu => const Color(0xFF1E88E5),
+        _ => null,
+      };
+
+  @override
+  State<MushafGorunum> createState() => _MushafGorunumState();
+}
+
+/// Kelime listesine bağlı önbellek: dizin → (imza, hazır widget).
+final _onbellekler = Expando<Map<int, (int, Widget)>>();
+
+/// Ölçülen kelime genişlikleri (yazı tipi yüklendikten sonra ölçülenler geçerlidir).
+final _genislik = <String, double>{};
+
+/// Sayfa taslakları (kelime listesine bağlı): sayfa bölünmesi ölçüm gerektirmez, bir kez yapılır.
+final _taslaklar = Expando<(int, _Taslak)>();
+
+/// Çerçevenin iç boşlukları toplamı (iki yan): dış çizgi + aralık + iç çizgi + kenar boşluğu.
+const _cerceve = 2 * (1.6 + 3 + .8 + 10);
+const _bosluk = 5.0;
+/// Kelimenin iki yanındaki pay: 2'şer iç boşluk + 2'şer (çoğu zaman görünmez) çerçeve.
+const _kelimePay = 8.0;
+const _seffaf = BorderSide(color: Colors.transparent, width: 2);
+
+/// Ayet yazı tipi yüklendikçe artar: o ana kadarki ölçümler atılır, sayfalar yeniden dizilir.
+final yaziTipiNesli = ValueNotifier<int>(0);
+String? _yuklenenFont;
+Future<void>? _fontYukleniyor;
+
+/// Seçili ayet yazı tipini (uygulamanın içindeki dosyadan) yükler. Yüklenmeden ölçülen kelime
+/// genişlikleri yanlış olacağından açılışta ve yazı tipi değişince beklenir.
+Future<void> arapYaziHazirla() {
+  final ad = HfAyar.font;
+  if (_yuklenenFont == ad) return Future.value();
+  return _fontYukleniyor ??= () async {
+    try {
+      arapYazi(20);
+      await GoogleFonts.pendingFonts();
+    } catch (_) {}
+    _yuklenenFont = ad;
+    _genislik.clear();
+    _fontYukleniyor = null;
+    yaziTipiNesli.value++;
+  }();
+}
+
+class _MushafGorunumState extends State<MushafGorunum> {
+  /// Çizilen sayfa sayısı (uzun bölümlerde kare kare artar).
+  int _gosterilen = 0;
+  Timer? _ekleT;
+
+  @override
+  void initState() {
+    super.initState();
+    yaziTipiNesli.addListener(_yenile);
+    arapYaziHazirla();
+  }
+
+  @override
+  void dispose() {
+    yaziTipiNesli.removeListener(_yenile);
+    _ekleT?.cancel();
+    super.dispose();
+  }
+
+  void _yenile() {
+    if (mounted) setState(() {});
+  }
+
+  /// Gösterilmeyen sayfa kaldıysa kısa bir süre sonra bir sayfa daha eklenir.
+  void _sonrakiSayfa(int toplam) {
+    if (_gosterilen >= toplam || _ekleT != null) return;
+    _ekleT = Timer(const Duration(milliseconds: 40), () {
+      _ekleT = null;
+      if (!mounted) return;
+      setState(() => _gosterilen++);
+    });
+  }
+
+  List<Kelime> get w => widget.w;
+  bool get hepsiAcik => widget.hepsiAcik;
+  String get gizle => widget.gizle;
+  int get cur => widget.cur;
+  Color get yazi => MushafGorunum.yazi;
+  Color get vurgu => MushafGorunum.vurgu;
+  Color get soluk => MushafGorunum.soluk;
+  Color get kutu => MushafGorunum.kutu;
+  bool get _b => MushafGorunum._b;
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +291,7 @@ class MushafGorunum extends StatelessWidget {
     final onbellek = _onbellekler[w] ??= {};
     final mushaf = HfAyar.mushaf;
     // Bütün kelimeleri etkileyen ayarlar: biri değişince hepsi yeniden çizilir.
-    final ortak = Object.hash(fs, gizle, _b, hepsiAcik, bosCerceve, HfAyar.font, onTap == null, mushaf);
+    final ortak = Object.hash(fs, gizle, _b, hepsiAcik, widget.bosCerceve, HfAyar.font, widget.onTap == null, mushaf);
 
     // Değişmeyen kelimeler yeniden çizilmez/ölçülmez: uzun bölümlerde (cüz) de yazı sesle anında gelir.
     Widget kelimeW(int i) {
@@ -197,7 +299,7 @@ class MushafGorunum extends StatelessWidget {
       final imza = Object.hash(k.st, i == cur, ortak, k.pm);
       final o = onbellek[i];
       if (o != null && o.$1 == imza) return o.$2;
-      final y = KeyedSubtree(key: anahtarlar[i], child: _kelime(i, k, fs, mushaf));
+      final y = KeyedSubtree(key: widget.anahtarlar[i], child: _kelime(i, k, fs, mushaf));
       onbellek[i] = (imza, y);
       return y;
     }
@@ -225,21 +327,24 @@ class MushafGorunum extends StatelessWidget {
     var parca = <Widget>[];
     void kapat() {
       if (parca.isEmpty) return;
-      bloklar.add(Directionality(
-        textDirection: TextDirection.rtl,
-        child: Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: parca),
+      bloklar.add(RepaintBoundary(
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: parca),
+        ),
       ));
       parca = <Widget>[];
     }
 
+    final sinir = widget.ayetSiniri;
     var li = -1;
     for (var i = 0; i < w.length; i++) {
       final k = w[i];
-      if (ayetSiniri != null && k.li >= ayetSiniri!) break;
+      if (sinir != null && k.li >= sinir) break;
       if (k.li != li) {
         li = k.li;
         final a = Kuran.a[k.ai];
-        final onceki = li > 0 ? ayetler[li - 1] : -2;
+        final onceki = li > 0 ? widget.ayetler[li - 1] : -2;
         if (li == 0 || onceki != k.ai - 1 || a.n == 1) {
           kapat();
           bloklar.add(_bolumEtiketi(a));
@@ -254,6 +359,8 @@ class MushafGorunum extends StatelessWidget {
       }
       parca.add(kelimeW(i));
       if (k.end) parca.add(ayetNoW(i));
+      // Uzun bölümlerde Wrap'ler küçük tutulur: değişen kelime yalnız kendi parçasını yeniden boyar.
+      if (k.end && parca.length > 120) kapat();
     }
     kapat();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: bloklar);
@@ -270,14 +377,6 @@ class MushafGorunum extends StatelessWidget {
 
   // ───────────── Mushaf sayfası (Tarteel tarzı) ─────────────
 
-  /// Ölçülen kelime genişlikleri ve hazır sayfa düzeni (kelime listesine bağlı).
-  static final _genislik = <String, double>{};
-  static final _duzenler = Expando<(int, List<_Sayfa>)>();
-
-  /// Çerçevenin iç boşlukları toplamı (iki yan): dış çizgi + aralık + iç çizgi + kenar boşluğu.
-  static const _cerceve = 2 * (1.6 + 3 + .8 + 10);
-  static const _bosluk = 5.0;
-
   TextSpan _kelimeSpan(Kelime k, TextStyle st, double fs) => TextSpan(children: [
         TextSpan(text: k.t, style: st),
         if (k.pm.isNotEmpty) TextSpan(text: ' ${k.pm}', style: st.copyWith(fontSize: fs * .7)),
@@ -293,63 +392,43 @@ class MushafGorunum extends StatelessWidget {
       textScaler: ts,
       maxLines: 1,
     )..layout();
-    final g = tp.width + 4; // kelimenin iki yanındaki 2'şer boşluk
+    final g = tp.width + _kelimePay;
     tp.dispose();
-    _genislik[anahtar] = g;
+    // Yazı tipi henüz yüklenmediyse ölçüm saklanmaz (yüklenince doğrusu ölçülür).
+    if (_yuklenenFont == HfAyar.font) _genislik[anahtar] = g;
     return g;
   }
 
-  /// Kelimeleri Medine mushafı sayfalarına, sayfaları başlıklara ve iki yana yaslı satırlara böler.
-  List<_Sayfa> _duzen(double genislik, double fs, TextScaler ts) {
-    final ic = genislik - _cerceve - 6; // küçük pay: satır asla taşmasın
-    final imza = Object.hash(ic.round(), fs, HfAyar.font, ts.scale(10), ayetSiniri, w.length, HfAyar.besmele);
-    final hazir = _duzenler[w];
+  /// 1. adım (ölçümsüz): kelimeleri Medine mushafı sayfalarına ve parçalara (sure başlığı, bölüm
+  /// etiketi, besmele, paragraf) böler. Kelime listesi büyümedikçe yeniden yapılmaz.
+  _Taslak _taslak() {
+    final sinir = widget.ayetSiniri;
+    final imza = Object.hash(sinir, w.length, HfAyar.besmele, widget.ayetler.length);
+    final hazir = _taslaklar[w];
     if (hazir != null && hazir.$1 == imza) return hazir.$2;
 
-    final ayetGenislik = fs * 1.15;
-    final sayfalar = <_Sayfa>[];
+    final t = _Taslak(List.filled(w.length, 0));
     _Sayfa? sayfa;
-    var satirlar = <List<_Oge>>[];
-    var satir = <_Oge>[];
-    var dolu = 0.0;
-    void satirBitir() {
-      if (satir.isEmpty) return;
-      satirlar.add(satir);
-      satir = <_Oge>[];
-      dolu = 0;
-    }
-
+    var ogeler = <_Oge>[];
     void paragrafBitir() {
-      satirBitir();
-      if (satirlar.isNotEmpty) sayfa!.parcalar.add(_Parca.satirlar(satirlar));
-      satirlar = <List<_Oge>>[];
-    }
-
-    void ekle(_Oge o, double g) {
-      final gerek = satir.isEmpty ? g : dolu + _bosluk + g;
-      if (gerek > ic && satir.isNotEmpty) {
-        satirBitir();
-        satir.add(o);
-        dolu = g;
-      } else {
-        satir.add(o);
-        dolu = gerek;
-      }
+      if (ogeler.isNotEmpty) sayfa!.parcalar.add(_Parca.paragraf(ogeler));
+      ogeler = <_Oge>[];
     }
 
     var li = -1;
     for (var i = 0; i < w.length; i++) {
       final k = w[i];
-      if (ayetSiniri != null && k.li >= ayetSiniri!) break;
+      if (sinir != null && k.li >= sinir) break;
       final a = Kuran.a[k.ai];
       if (sayfa == null || a.sayfa != sayfa.no) {
         if (sayfa != null) paragrafBitir();
-        sayfa = _Sayfa(a.sayfa, a.cuz, a.s);
-        sayfalar.add(sayfa);
+        final yeni = _Sayfa(a.sayfa, a.cuz, a.s);
+        sayfa = yeni;
+        t.sayfalar.add(yeni);
       }
       if (k.li != li) {
         li = k.li;
-        final onceki = li > 0 ? ayetler[li - 1] : -2;
+        final onceki = li > 0 ? widget.ayetler[li - 1] : -2;
         if (a.n == 1) {
           paragrafBitir();
           sayfa!.parcalar.add(_Parca.sure(a.s));
@@ -359,22 +438,72 @@ class MushafGorunum extends StatelessWidget {
         }
         // Okumaya besmeleyle girilir: ilk bölümün başında besmele her zaman açıkta durur.
         if (a.s != 1 && a.s != 9 && (li == 0 || (a.n == 1 && HfAyar.besmele))) {
+          paragrafBitir();
           sayfa!.parcalar.add(_Parca.besmele());
         }
       }
-      ekle(_Oge(i, false), _olc(k, fs, ts));
-      if (k.end) ekle(_Oge(i, true), ayetGenislik);
+      t.sayfaNo[i] = t.sayfalar.length - 1;
+      ogeler.add(_Oge(i, false));
+      if (k.end) ogeler.add(_Oge(i, true));
     }
     if (sayfa != null) paragrafBitir();
-    _duzenler[w] = (imza, sayfalar);
-    return sayfalar;
+    _taslaklar[w] = (imza, t);
+    return t;
+  }
+
+  /// 2. adım (yalnız çizilecek sayfa için): paragrafları ölçülen genişliklere göre iki yana yaslı
+  /// satırlara böler. Sonuç sayfada saklanır; yazı boyu / genişlik / yazı tipi değişmedikçe yeniden yapılmaz.
+  List<List<List<_Oge>>> _satirlar(_Sayfa s, double genislik, double fs, TextScaler ts) {
+    final ic = genislik - _cerceve - 6; // küçük pay: satır asla taşmasın
+    final imza = Object.hash(ic.round(), fs, HfAyar.font, ts.scale(10), yaziTipiNesli.value);
+    final hazir = s.satirli;
+    if (hazir != null && hazir.$1 == imza) return hazir.$2;
+    final ayetGenislik = fs * 1.15;
+    final out = <List<List<_Oge>>>[];
+    for (final p in s.parcalar) {
+      if (p.tur != 2) {
+        out.add(const []);
+        continue;
+      }
+      final satirlar = <List<_Oge>>[];
+      var satir = <_Oge>[];
+      var dolu = 0.0;
+      for (final o in p.ogeler) {
+        final g = o.ayetNo ? ayetGenislik : _olc(w[o.i], fs, ts);
+        final gerek = satir.isEmpty ? g : dolu + _bosluk + g;
+        if (gerek > ic && satir.isNotEmpty) {
+          satirlar.add(satir);
+          satir = <_Oge>[o];
+          dolu = g;
+        } else {
+          satir.add(o);
+          dolu = gerek;
+        }
+      }
+      if (satir.isNotEmpty) satirlar.add(satir);
+      out.add(satirlar);
+    }
+    // Yazı tipi yüklenmeden yapılan dizilim saklanmaz.
+    if (_yuklenenFont == HfAyar.font) s.satirli = (imza, out);
+    return out;
   }
 
   Widget _sayfalar(BuildContext context, double genislik, double fs, Widget Function(int) kelimeW, Widget Function(int) ayetNoW) {
-    final sayfalar = _duzen(genislik, fs, MediaQuery.textScalerOf(context));
+    final t = _taslak();
+    final ts = MediaQuery.textScalerOf(context);
+    final toplam = t.sayfalar.length;
+    // Okunan yerin sayfası ve ardından iki sayfa hemen; kalanı kare kare eklenir.
+    final burada = toplam == 0 || w.isEmpty ? 0 : t.sayfaNo[(cur - 1).clamp(0, w.length - 1)];
+    final gerekli = (burada + 3).clamp(0, toplam);
+    if (_gosterilen < gerekli) _gosterilen = gerekli;
+    if (_gosterilen == 0) _gosterilen = toplam.clamp(0, 3);
+    if (_gosterilen > toplam) _gosterilen = toplam;
+    _sonrakiSayfa(toplam);
+
     final cizgi = vurgu.withValues(alpha: .55);
     final kagit = _b ? Colors.white : AppColors.inkDeep.withValues(alpha: .35);
     Widget sayfaW(_Sayfa s) {
+      final satirli = _satirlar(s, genislik, fs, ts);
       final ic = <Widget>[
         // Üst bilgi: sure adı ve cüz (basılı mushaftaki gibi).
         Directionality(
@@ -386,7 +515,8 @@ class MushafGorunum extends StatelessWidget {
           ]),
         ),
       ];
-      for (final p in s.parcalar) {
+      for (var pi = 0; pi < s.parcalar.length; pi++) {
+        final p = s.parcalar[pi];
         switch (p.tur) {
           case 0:
             ic.add(_sureBasligi(p.deger, fs));
@@ -395,10 +525,11 @@ class MushafGorunum extends StatelessWidget {
           case 1:
             ic.add(_bolumEtiketi(Kuran.a[p.deger]));
           default:
-            for (var j = 0; j < p.satirlar.length; j++) {
-              final satir = p.satirlar[j];
+            final satirlar = satirli[pi];
+            for (var j = 0; j < satirlar.length; j++) {
+              final satir = satirlar[j];
               // Paragrafın son satırı kısaysa yaslanmaz (sağdan başlar), diğerleri iki yana yaslanır.
-              final yasla = j < p.satirlar.length - 1 || satir.length > 5;
+              final yasla = j < satirlar.length - 1 || satir.length > 5;
               ic.add(Directionality(
                 textDirection: TextDirection.rtl,
                 child: Row(
@@ -419,27 +550,36 @@ class MushafGorunum extends StatelessWidget {
         padding: const EdgeInsets.only(top: 4),
         child: Text(arapRakam(s.no), textAlign: TextAlign.center, style: arapYazi(fs * .5, color: soluk)),
       ));
-      return Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: kagit,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: cizgi, width: 1.6),
-          boxShadow: _b ? [BoxShadow(color: Colors.black.withValues(alpha: .07), blurRadius: 10, offset: const Offset(0, 3))] : null,
-        ),
+      return RepaintBoundary(
         child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: cizgi, width: .8),
+            color: kagit,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: cizgi, width: 1.6),
+            boxShadow: _b ? [BoxShadow(color: Colors.black.withValues(alpha: .07), blurRadius: 10, offset: const Offset(0, 3))] : null,
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: ic),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: cizgi, width: .8),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: ic),
+          ),
         ),
       );
     }
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final s in sayfalar) sayfaW(s)]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (var i = 0; i < _gosterilen; i++) sayfaW(t.sayfalar[i]),
+      if (_gosterilen < toplam)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))),
+        ),
+    ]);
   }
 
   /// Sure başlığı: çift çizgili çerçeve içinde sure adı (Tarteel / basılı mushaf gibi).
@@ -501,19 +641,11 @@ class MushafGorunum extends StatelessWidget {
     );
   }
 
-  /// Tarteel tarzı hata işaretleri: yazı mürekkep renginde kalır, altı/arkası renkli vurgulanır.
-  static Color? vurguRengi(int st) => switch (st) {
-        KD.hata => const Color(0xFFE53935),
-        KD.atla => const Color(0xFFF29900),
-        KD.ipucu => const Color(0xFF1E88E5),
-        _ => null,
-      };
-
   Widget _kelime(int i, Kelime k, double fs, bool mushaf) {
     // Fâtiha'nın besmelesi (1. ayet) okunmadan da açıkta durur.
     final gizli = k.st == KD.gizli && !hepsiAcik && k.ai != 0;
     final simdiki = i == cur;
-    final isaret = mushaf && !gizli ? vurguRengi(k.st) : null;
+    final isaret = mushaf && !gizli ? MushafGorunum.vurguRengi(k.st) : null;
     final renk = k.st == KD.gizli
         ? (hepsiAcik ? yazi.withValues(alpha: .55) : yazi)
         : (mushaf ? yazi : MushafGorunum.renk(k.st));
@@ -566,9 +698,10 @@ class MushafGorunum extends StatelessWidget {
         if (k.pm.isNotEmpty) TextSpan(text: ' ${k.pm}', style: st.copyWith(color: vurgu, fontSize: fs * .7)),
       ]));
     }
-    final cerceve = simdiki && (bosCerceve || !(gizli && (gizle == 'bos' || gizle == 'iz')));
+    final cerceve = simdiki && (widget.bosCerceve || !(gizli && (gizle == 'bos' || gizle == 'iz')));
+    final onTap = widget.onTap;
     return GestureDetector(
-      onTap: onTap == null ? null : () => onTap!(i),
+      onTap: onTap == null ? null : () => onTap(i),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -577,10 +710,13 @@ class MushafGorunum extends StatelessWidget {
               ? isaret.withValues(alpha: .14)
               : (gizli && gizle == 'gizli' ? kutu.withValues(alpha: .9) : Colors.transparent),
           borderRadius: BorderRadius.circular(isaret != null ? 4 : 7),
+          // Çerçeve payı hep ayrılır (çoğu zaman şeffaf): işaret gelince kelime büyümez, satır zıplamaz.
           // Boş sayfada harflerin üstüne hiçbir şey çizilmez (sıradaki kelime çerçevesi de yok).
           border: cerceve
               ? Border.all(color: vurgu, width: 2)
-              : (isaret != null ? Border(bottom: BorderSide(color: isaret, width: 2.2)) : null),
+              : (isaret != null
+                  ? Border(bottom: BorderSide(color: isaret, width: 2), top: _seffaf, left: _seffaf, right: _seffaf)
+                  : Border.all(color: Colors.transparent, width: 2)),
         ),
         child: metin,
       ),
@@ -588,30 +724,39 @@ class MushafGorunum extends StatelessWidget {
   }
 }
 
+/// Sayfa taslağı: sayfalar ve her kelimenin hangi sayfada olduğu.
+class _Taslak {
+  _Taslak(this.sayfaNo);
+  final sayfalar = <_Sayfa>[];
+  final List<int> sayfaNo;
+}
+
 /// Mushaf sayfası düzeni: bir sayfa ve içindeki parçalar.
 class _Sayfa {
   _Sayfa(this.no, this.cuz, this.sure);
   final int no, cuz, sure;
   final parcalar = <_Parca>[];
+  /// Satırlara bölünmüş hâli (imza, parça başına satırlar).
+  (int, List<List<List<_Oge>>>)? satirli;
 }
 
-/// tur 0: sure başlığı (deger = sure), 1: bölüm etiketi (deger = ayet dizini), 2: satırlar, 3: besmele.
+/// tur 0: sure başlığı (deger = sure), 1: bölüm etiketi (deger = ayet dizini), 2: paragraf, 3: besmele.
 class _Parca {
   _Parca.besmele()
       : tur = 3,
         deger = 0,
-        satirlar = const [];
+        ogeler = const [];
   _Parca.sure(this.deger)
       : tur = 0,
-        satirlar = const [];
+        ogeler = const [];
   _Parca.etiket(this.deger)
       : tur = 1,
-        satirlar = const [];
-  _Parca.satirlar(this.satirlar)
+        ogeler = const [];
+  _Parca.paragraf(this.ogeler)
       : tur = 2,
         deger = 0;
   final int tur, deger;
-  final List<List<_Oge>> satirlar;
+  final List<_Oge> ogeler;
 }
 
 /// Satırdaki öğe: [i]. kelime ya da (ayetNo) o kelimeden sonraki ayet sonu gülü.

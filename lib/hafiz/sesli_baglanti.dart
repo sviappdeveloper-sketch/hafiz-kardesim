@@ -32,6 +32,52 @@ class SesliBaglanti {
 
   RTCPeerConnection? _pc;
   MediaStream? _yerel;
+
+  /// İşaret kanalı (WebRTC veri kanalı): hocanın işaretleri, öğrencinin açılan kelimeleri ve hoca
+  /// komutları iki telefon arasında doğrudan, sunucuya uğramadan ~50 ms'de gider. Firestore yine
+  /// yazılır (kalıcılık ve bağlantı kopunca yedek), ama ekranı artık o beklemez.
+  RTCDataChannel? _dc;
+  final _veri = StreamController<Map<String, dynamic>>.broadcast();
+  Stream<Map<String, dynamic>> get veri => _veri.stream;
+  final veriAcik = ValueNotifier<bool>(false);
+
+  /// Karşı tarafa işaret iletisi gönderir. Kanal açık değilse false (Firestore yolu kullanılır).
+  bool gonder(Map<String, Object?> m) {
+    final dc = _dc;
+    if (dc == null || !veriAcik.value) return false;
+    try {
+      dc.send(RTCDataChannelMessage(jsonEncode(m)));
+      return true;
+    } catch (e) {
+      debugPrint('SesliBaglanti veri: $e');
+      return false;
+    }
+  }
+
+  /// İki tarafta da aynı kimlikle (0) önceden anlaşılmış kanal: teklif/cevaba kendiliğinden girer,
+  /// "kanal geldi" olayını beklemeye gerek kalmaz.
+  Future<void> _veriKanali(RTCPeerConnection pc) async {
+    try {
+      final dc = await pc.createDataChannel('isaret', RTCDataChannelInit()
+        ..negotiated = true
+        ..id = 0
+        ..ordered = true);
+      _dc = dc;
+      dc.onDataChannelState = (s) {
+        if (_dc != dc) return;
+        veriAcik.value = s == RTCDataChannelState.RTCDataChannelOpen;
+      };
+      dc.onMessage = (m) {
+        if (m.isBinary || _veri.isClosed) return;
+        try {
+          final j = jsonDecode(m.text);
+          if (j is Map) _veri.add(j.cast<String, dynamic>());
+        } catch (_) {}
+      };
+    } catch (e) {
+      debugPrint('SesliBaglanti veri kanalı: $e');
+    }
+  }
   String _benimTeklif = '', _islenenTeklif = '', _islenenCevap = '';
   bool _kapandi = false;
   Timer? _kopmaT;
@@ -158,6 +204,7 @@ class SesliBaglanti {
     await _pcKapat();
     final pc = await createPeerConnection(await _ayarlar());
     _pc = pc;
+    await _veriKanali(pc);
     pc.onConnectionState = (st) {
       switch (st) {
         case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
@@ -231,6 +278,12 @@ class SesliBaglanti {
   Future<void> _pcKapat() async {
     final pc = _pc;
     _pc = null;
+    final dc = _dc;
+    _dc = null;
+    veriAcik.value = false;
+    try {
+      await dc?.close();
+    } catch (_) {}
     try {
       await pc?.close();
     } catch (_) {}
@@ -254,5 +307,6 @@ class SesliBaglanti {
     _yerel = null;
     durum.value = 'kapali';
     tanimayaAkar.value = false;
+    await _veri.close();
   }
 }

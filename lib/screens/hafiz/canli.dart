@@ -127,6 +127,19 @@ class _CanliEkraniState extends State<CanliEkrani> {
   /// Kulak, sesi sesli bağlantıdan mı alıyor.
   bool _kulakBaglantidan = false;
 
+  /// İşaret kanalından (WebRTC veri kanalı) en son ne zaman gelmiş: kelime → zaman, sıra ve komut.
+  /// Firestore'un geç gelen (daha eski) anlık görüntüsü bunları geri almasın diye bir süre o yol yok sayılır.
+  final Map<int, DateTime> _dcKelime = {};
+  DateTime? _dcCur;
+  /// İşaret kanalından gelip uygulanan komutlar (sırayla): Firestore'dan aynısı gelince atlanır.
+  final List<(String, DateTime)> _dcKomutlar = [];
+  String _dcCanli = '';
+  DateTime? _dcCanliZaman;
+  StreamSubscription<Map<String, dynamic>>? _veriSub;
+  static const _dcTaze = Duration(seconds: 8);
+  bool _taze(DateTime? t) => t != null && DateTime.now().difference(t) < _dcTaze;
+  bool get _kanalAcik => _ses?.veriAcik.value ?? false;
+
   bool get _hocayim => _c != null && _c!.hoca == widget.me.id;
 
   @override
@@ -145,6 +158,7 @@ class _CanliEkraniState extends State<CanliEkrani> {
     Ses.acik.removeListener(_yenile);
     _mikKapat(bosalt: false);
     _ses?.durum.removeListener(_sesDegisti);
+    _veriSub?.cancel();
     _ses?.kapat();
     _uyariT?.cancel();
     _sub?.cancel();
@@ -176,14 +190,14 @@ class _CanliEkraniState extends State<CanliEkrani> {
     }
     final m = c.isaret, h = c.duyulan;
     for (var i = 0; i < _w!.length; i++) {
-      if (_bekleyenM.containsKey(i)) continue;
+      if (_bekleyenM.containsKey(i) || _taze(_dcKelime[i])) continue;
       _w![i].st = m[i] ?? KD.gizli;
       if (h[i] != null) _w![i].h = h[i]!;
     }
     // Sıra (cur) yalnızca karşı taraf yazdıysa uygulanır. Eskiden kendi yazdığımız eski "cur"
     // geri gelince öğrencinin yeri geriye kayıyor, ses tanıma takılıyordu.
     final yeniCur = c.cur.clamp(0, _w!.length);
-    if (_bekleyenM.isEmpty && c.yazan != widget.me.id && yeniCur != _e!.cur) {
+    if (_bekleyenM.isEmpty && c.yazan != widget.me.id && yeniCur != _e!.cur && !_taze(_dcCur)) {
       _e!.cur = yeniCur;
       _e!.sifirlaTampon();
       if (_kulak) Kulak.yeniBolum();
@@ -194,13 +208,21 @@ class _CanliEkraniState extends State<CanliEkrani> {
       final b = SesliBaglanti(canliId: c.id, hocayim: _hocayim);
       _ses = b;
       b.durum.addListener(_sesDegisti);
+      _veriSub = b.veri.listen(_veriGeldi);
       if (_hocayim) b.teklifVer();
     }
     _ses?.guncelle(c);
     if (c.komutNo != _komutNo) {
       final ilk = _komutNo < 0;
       _komutNo = c.komutNo;
-      if (!ilk || c.komut == 'dur') _komutGeldi(c.komut, ilk: ilk);
+      // Aynı komut az önce işaret kanalından geldiyse ikinci kez uygulanmaz.
+      _dcKomutlar.removeWhere((k) => DateTime.now().difference(k.$2) > const Duration(seconds: 15));
+      final sira = _dcKomutlar.indexWhere((k) => k.$1 == c.komut);
+      if (sira >= 0) {
+        _dcKomutlar.removeRange(0, sira + 1);
+      } else if (!ilk || c.komut == 'dur') {
+        _komutGeldi(c.komut, ilk: ilk);
+      }
     }
     if (c.durum == 'bitti') _kaydet();
     if (c.durum == 'iptal') {
@@ -215,6 +237,58 @@ class _CanliEkraniState extends State<CanliEkrani> {
     }
   }
 
+  /// Karşı telefondan işaret kanalıyla gelen ileti: kelime durumları, sıra, duyulan metin, komut.
+  void _veriGeldi(Map<String, dynamic> d) {
+    if (!mounted || _w == null || _e == null) return;
+    final now = DateTime.now();
+    final m = d['m'], h = d['h'];
+    if (m is Map) {
+      for (final e in m.entries) {
+        final i = int.tryParse('${e.key}');
+        if (i == null || i < 0 || i >= _w!.length) continue;
+        // Karşı tarafın işareti daha yeni: bizim bekleyen (eski) değerimiz Firestore'a yazılmasın.
+        _bekleyenM.remove(i);
+        _w![i].st = (e.value as num).toInt();
+        _dcKelime[i] = now;
+      }
+    }
+    if (h is Map) {
+      for (final e in h.entries) {
+        final i = int.tryParse('${e.key}');
+        if (i == null || i < 0 || i >= _w!.length) continue;
+        _w![i].h = '${e.value}';
+      }
+    }
+    final cur = d['cur'];
+    if (cur is num) {
+      final y = cur.toInt().clamp(0, _w!.length);
+      if (y != _e!.cur) {
+        _e!.cur = y;
+        _e!.sifirlaTampon();
+        if (_kulak && Ses.acik.value) Kulak.yeniBolum();
+      }
+      _dcCur = now;
+    }
+    final canli = d['canli'];
+    if (canli is String) {
+      _dcCanli = canli;
+      _dcCanliZaman = now;
+    }
+    final komut = d['komut'];
+    if (komut is String) {
+      _dcKomutlar.add((komut, now));
+      _komutGeldi(komut);
+    }
+    setState(() {});
+    if (_e!.cur != _sonCur) {
+      _sonCur = _e!.cur;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _kaydir());
+    }
+  }
+
+  /// Hocada "Telefon duydu" satırı: işaret kanalından gelen en taze metin, yoksa Firestore'daki.
+  String _canliMetin(Canli c) => _taze(_dcCanliZaman) ? _dcCanli : c.canliMetin;
+
   void _kaydir() {
     if (_e == null || _e!.cur >= _keys.length) return;
     final c = _keys[_e!.cur].currentContext;
@@ -225,14 +299,23 @@ class _CanliEkraniState extends State<CanliEkrani> {
   /// tanımanın açtığı kelimeler en çok 1,5 saniyede bir tek yazımda toplanır. Böylece bir ders
   /// yüzlerce yerine birkaç yüz yazımda kalır (Firebase'in ücretsiz günlük kotası için).
   void _yaz(Iterable<int> degisen, {bool hizli = false}) {
+    final dm = <String, int>{}, dh = <String, String>{};
     for (final i in degisen) {
       _bekleyenM[i] = _w![i].st;
-      if (_w![i].h.isNotEmpty) _bekleyenH[i] = _w![i].h;
+      dm['$i'] = _w![i].st;
+      if (_w![i].h.isNotEmpty) {
+        _bekleyenH[i] = _w![i].h;
+        dh['$i'] = _w![i].h;
+      }
     }
+    // Önce işaret kanalından anında; Firestore'a toplu yazım arkadan gelir.
+    final kanal = _ses?.gonder({'m': dm, if (dh.isNotEmpty) 'h': dh, 'cur': _e!.cur}) ?? false;
     setState(() {});
+    // Kanal açıksa ekran Firestore'u beklemez: ses tanımanın açtıkları daha seyrek (kota için) yazılır.
+    final bekle = hizli ? 250 : (kanal ? 4000 : 1500);
     if (hizli || _yazT == null) {
       _yazT?.cancel();
-      _yazT = Timer(Duration(milliseconds: hizli ? 250 : 1500), _gonder);
+      _yazT = Timer(Duration(milliseconds: bekle), _gonder);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _kaydir());
   }
@@ -368,6 +451,12 @@ class _CanliEkraniState extends State<CanliEkrani> {
     _bekleyenH.clear();
     _yazT?.cancel();
     setState(() {});
+    // Komut öğrenciye işaret kanalından anında gider; Firestore kaydı arkadan.
+    _ses?.gonder({
+      'komut': t,
+      if (m.isNotEmpty) 'm': {for (final e in m.entries) '${e.key}': e.value},
+      if (cur != null) 'cur': cur,
+    });
     try {
       await HocaService.komutGonder(widget.id, t, widget.me.id, m: m, cur: cur);
     } catch (err) {
@@ -458,8 +547,14 @@ class _CanliEkraniState extends State<CanliEkrani> {
     }
   }
 
+  DateTime _sonCanliGonder = DateTime(2000);
   void _duyulanYaz(String m) {
     _duyulanN.value = m;
+    // Hocanın "Telefon duydu" satırı kanal açıkken saniyede birkaç kez güncellenir.
+    if (_kanalAcik && DateTime.now().difference(_sonCanliGonder) > const Duration(milliseconds: 300)) {
+      _sonCanliGonder = DateTime.now();
+      _ses?.gonder({'canli': m});
+    }
     _bekleyenCanli = m;
     // İşaret yazımı yoksa duyulan metin en çok 4 saniyede bir ayrıca gider.
     _canliT ??= Timer(const Duration(seconds: 4), () {
@@ -768,8 +863,8 @@ class _CanliEkraniState extends State<CanliEkrani> {
       );
 
   Widget _hocaAlt(Canli c) => _altKutu(Column(mainAxisSize: MainAxisSize.min, children: [
-        if (c.canliMetin.isNotEmpty)
-          Text('Telefon duydu: ${c.canliMetin}',
+        if (_canliMetin(c).isNotEmpty)
+          Text('Telefon duydu: ${_canliMetin(c)}',
               maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl, style: arapYazi(16, color: AppColors.muted).copyWith(height: 1.4)),
         Row(children: [
           Expanded(child: _buyuk('✓ Doğru', AppColors.done, () => _isaretle(KD.dogru))),

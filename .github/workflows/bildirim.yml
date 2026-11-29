@@ -1,0 +1,70 @@
+name: Bildirim sunucusunu yayınla
+# firebase/functions değişince telefona anlık bildirim gönderen işlevler (Cloud Functions, "hafiz"
+# kod tabanı) Firebase'e yüklenir. Giriş anahtarsızdır (Workload Identity Federation, kurallar.yml gibi).
+# Bir kerelik kurulum: tool/bildirim_kurulum.sh (Google Cloud Shell'de) ve Firebase'in Blaze planı.
+# Sonuç "log-bildirim" dalına yazılır.
+on:
+  push:
+    branches: [main]
+    paths: ['firebase/functions/**', '.github/workflows/bildirim.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Paketler
+        working-directory: firebase/functions
+        run: npm ci --no-audit --no-fund
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/668036405824/locations/global/workloadIdentityPools/github/providers/hafiz-repo
+          service_account: github-deploy@hatim-kardesim.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Firestore bölgesi
+        id: bolge
+        run: |
+          # Firestore tetikleyicisi veritabanıyla aynı bölgede çalışmalı.
+          L=$(gcloud firestore databases describe --database='(default)' --project hatim-kardesim --format='value(locationId)' 2>/dev/null || true)
+          case "$L" in
+            nam5) R=us-central1 ;;
+            eur3) R=europe-west1 ;;
+            "") R=europe-west1; echo "::warning::Firestore bölgesi okunamadı, europe-west1 kullanılıyor" ;;
+            *) R=$L ;;
+          esac
+          echo "Firestore: ${L:-?} → işlev bölgesi: $R"
+          echo "FN_BOLGE=$R" > firebase/functions/.env
+      - name: İşlevleri yayınla
+        id: yayin
+        working-directory: firebase
+        run: |
+          set -o pipefail
+          npx -y firebase-tools@13 deploy --only functions:hafiz --project hatim-kardesim --non-interactive --force 2>&1 | tee /tmp/yayin.txt
+      - name: Uygulamaya "anlık bildirim açık" bilgisini yaz
+        if: success()
+        run: |
+          # Uygulama bunu görünce, kendisi kapalıyken gelen bildirimlerin iki kez görünmemesi için
+          # yalnız ekrandayken kendi yerel bildirimini gösterir.
+          T=$(gcloud auth print-access-token)
+          curl -sf -X PATCH -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+            "https://firestore.googleapis.com/v1/projects/hatim-kardesim/databases/(default)/documents/app/push?updateMask.fieldPaths=hafiz" \
+            -d '{"fields":{"hafiz":{"booleanValue":true}}}' >/dev/null && echo "app/push.hafiz = true" || echo "::warning::app/push yazılamadı (roles/datastore.user gerekli)"
+      - name: Sonucu log-bildirim dalına yaz
+        if: always()
+        run: |
+          mkdir -p /tmp/log && cd /tmp/log
+          { echo "durum: ${{ job.status }}  commit: ${GITHUB_SHA::7}  $(date -u)"; echo; tail -80 /tmp/yayin.txt 2>/dev/null; } > SONUC.txt
+          git init -q -b log-bildirim
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A && git commit -qm "bildirim yayını: ${{ job.status }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" log-bildirim

@@ -10,6 +10,7 @@ import '../models/constants.dart';
 import '../models/models.dart';
 import '../utils/format.dart';
 import '../l10n/l10n.dart';
+import 'push_service.dart';
 
 class AuthService {
   static final _auth = FirebaseAuth.instance;
@@ -200,6 +201,8 @@ class AuthService {
     try {
       await _google.signOut();
     } catch (_) {}
+    // Bu telefonun bildirim anahtarı oturum kapanmadan silinir (başka hesabın bildirimi gelmesin).
+    await PushService.stop();
     await _auth.signOut();
   }
 
@@ -277,6 +280,9 @@ class AuthService {
 
     try {
       await _db.collection('userPrivate').doc(uid).delete();
+    } catch (_) {}
+    try {
+      await _db.collection('pushTokens').doc(uid).delete();
     } catch (_) {}
     await users.doc(uid).delete();
     await user.delete();

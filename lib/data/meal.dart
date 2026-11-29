@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Kur'ân-ı Kerîm meali. Metin uygulamanın içinde, kaynağından harfiyen (noktalama dahil)
@@ -11,7 +12,6 @@ class Meal {
   static Map<int, String>? _texts;
   static String name = 'Diyanet İşleri Meali';
   static String source = '';
-  static bool _tried = false;
 
   static int _key(int surah, int ayah) => surah * 1000 + ayah;
 
@@ -21,20 +21,28 @@ class Meal {
     return _texts != null && _texts!.isNotEmpty;
   }
 
-  static Future<void> _load() async {
-    if (_tried) return;
-    _tried = true;
-    try {
-      final raw = await rootBundle.loadString('assets/quran/meal_diyanet.json');
-      final d = jsonDecode(raw) as Map<String, dynamic>;
-      name = (d['name'] ?? name) as String;
-      source = (d['source'] ?? '') as String;
-      _texts = {
-        for (final a in d['ayahs'] as List) _key((a as List)[0] as int, a[1] as int): a[2] as String,
-      };
-    } catch (_) {
-      _texts = null;
-    }
+  static Future<void>? _loading;
+
+  /// Meal ayrı bir işçide çözülür (arayüz donmaz). Aynı anda gelen çağrılar aynı yüklemeyi bekler.
+  static Future<void> _load() => _loading ??= () async {
+        try {
+          final raw = await rootBundle.loadString('assets/quran/meal_diyanet.json');
+          final r = await compute(_parse, raw);
+          name = r.$1 ?? name;
+          source = r.$2;
+          _texts = r.$3;
+        } catch (_) {
+          _texts = null;
+        }
+      }();
+
+  static (String?, String, Map<int, String>) _parse(String raw) {
+    final d = jsonDecode(raw) as Map<String, dynamic>;
+    return (
+      d['name'] as String?,
+      (d['source'] ?? '') as String,
+      {for (final a in d['ayahs'] as List) _key((a as List)[0] as int, a[1] as int): a[2] as String},
+    );
   }
 
   static Future<String?> of(int surah, int ayah) async {
