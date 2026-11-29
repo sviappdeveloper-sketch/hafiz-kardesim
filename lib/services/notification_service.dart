@@ -11,7 +11,6 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/models.dart';
-import 'hatim_service.dart';
 import '../hafiz/hoca_service.dart';
 import '../hafiz/kayit.dart';
 import '../hafiz/odev_ses.dart';
