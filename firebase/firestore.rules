@@ -50,6 +50,14 @@ service cloud.firestore {
     function nameChangeOk() {
       return request.resource.data.get('name', '') == resource.data.get('name', '') || nameOk(request.resource.data);
     }
+    // Kullanıcı adı (@nick): küçük harf, rakam, _ ve . (3-20). Değişince aynı işlemde nicks/{ad}
+    // belgesi bu üyeye ait olmalı (aynı adı iki kişi alamaz). Ad silinemez, yalnızca değiştirilir.
+    function nickOk() {
+      let n = request.resource.data.get('nick', '');
+      return n == resource.data.get('nick', '')
+        || (n is string && n.matches('^[a-z0-9_.]{3,20}$')
+            && getAfter(/databases/$(database)/documents/nicks/$(n)).data.uid == me());
+    }
 
     match /users/{userId} {
       allow read: if signedIn();
@@ -58,10 +66,12 @@ service cloud.firestore {
         && nameOk(request.resource.data)
         && request.resource.data.get('blocked', false) == false
         && request.resource.data.get('totalJuzRead', 0) == 0
-        && request.resource.data.get('monthReads', {}).size() == 0;
+        && request.resource.data.get('monthReads', {}).size() == 0
+        && request.resource.data.get('nick', '') == '';
       allow update: if (signedIn() && me() == userId
         && genderOk(request.resource.data.gender)
         && nameChangeOk()
+        && nickOk()
         && (resource.data.get('gender', '') == '' || request.resource.data.gender == resource.data.gender)
         && request.resource.data.get('blocked', false) == resource.data.get('blocked', false)
         // Okunan cüz sayısı her seferinde en fazla 1 artabilir (sıralamada hile olmasın).
@@ -78,6 +88,23 @@ service cloud.firestore {
             && request.resource.data.get('monthLast', {}) is map);
       // Hesap silme. Engellenen üye kaydını silip yeniden açarak engeli aşamasın.
       allow delete: if signedIn() && me() == userId && resource.data.get('blocked', false) != true;
+    }
+
+    // Kullanıcı adları: belge kimliği ad (ör. "ali_veli"), içinde sahibinin uid'si. Kayıt olmadan önce
+    // adın boşta olup olmadığına bakılabilsin diye tek tek okunabilir; liste hâlinde okunamaz.
+    match /nicks/{nick} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && !isGuest() && notBlocked()
+        && nick.matches('^[a-z0-9_.]{3,20}$')
+        && request.resource.data.keys().hasOnly(['uid', 'at'])
+        && request.resource.data.uid == me()
+        && getAfter(/databases/$(database)/documents/users/$(me())).data.get('nick', '') == nick;
+      allow update: if false;
+      // Ad değişince eski ad ya da hesap silinince ad boşa çıkar.
+      allow delete: if signedIn() && resource.data.uid == me()
+        && (!existsAfter(/databases/$(database)/documents/users/$(me()))
+            || getAfter(/databases/$(database)/documents/users/$(me())).data.get('nick', '') != nick);
     }
 
     // Üyenin e-posta adresi: yalnızca kendisi ve yönetici okur.
@@ -97,8 +124,11 @@ service cloud.firestore {
       let added = d.memberIds.toSet().difference(o.memberIds.toSet());
       let removed = o.memberIds.toSet().difference(d.memberIds.toSet());
       return keys.hasOnly(['takenCount', 'juzCounts', 'memberIds', 'memberNames', 'startAt', 'endAt',
-                           'status', 'doneCount', 'hatimCount', 'finishedAt', 'joinRequests'])
+                           'status', 'doneCount', 'hatimCount', 'finishedAt', 'joinRequests', 'helpers'])
         && added.hasOnly([me()]) && removed.hasOnly([me()])
+        // Yardımcı gruptan ayrılırken yalnızca kendini yardımcılıktan çıkarabilir.
+        && d.get('helpers', []).toSet().difference(o.get('helpers', []).toSet()).size() == 0
+        && o.get('helpers', []).toSet().difference(d.get('helpers', []).toSet()).hasOnly([me()])
         && d.get('memberNames', {}).diff(o.get('memberNames', {})).affectedKeys().hasOnly([me()])
         && d.get('takenCount', 0) - o.get('takenCount', 0) <= 10
         && o.get('takenCount', 0) - d.get('takenCount', 0) <= 1
@@ -106,6 +136,26 @@ service cloud.firestore {
         && d.get('hatimCount', 0) - o.get('hatimCount', 0) in [0, 1]
         && (!('startAt' in keys) || o.get('startAt', null) == null)
         && (!('endAt' in keys) || o.get('endAt', null) == null);
+    }
+
+    // Grup yardımcısı (grubu kuranın seçtiği en fazla 2 üye): izni varsa hatim süresini değiştirir
+    // ve üyelere hatırlatma gönderir. Grubu kuran bu izinleri kapatabilir.
+    function helperChangeOk() {
+      let d = request.resource.data;
+      let o = resource.data;
+      let keys = d.diff(o).affectedKeys();
+      return me() in o.get('helpers', [])
+        && keys.hasOnly(['durationDays', 'endAt', 'reminder'])
+        && (!keys.hasAny(['durationDays', 'endAt']) || o.get('helperDuration', true) != false)
+        && (!('reminder' in keys) || o.get('helperRemind', true) != false);
+    }
+    // Hatırlatma mesajı: gönderen kendisi, en fazla 300 harf.
+    function reminderOk() {
+      let d = request.resource.data;
+      return !('reminder' in d.diff(resource.data).affectedKeys())
+        || (d.reminder is map && d.reminder.keys().hasOnly(['text', 'byUid', 'byName', 'at'])
+            && d.reminder.byUid == me() && d.reminder.text is string
+            && d.reminder.text.size() > 0 && d.reminder.text.size() <= 300);
     }
 
     match /groups/{gid} {
@@ -119,10 +169,21 @@ service cloud.firestore {
         // Grup kurma şartı şimdilik kapalı. Açmak için yukarıdaki satırın sonundaki ';' yerine şunu ekleyin:
         // && (isAdmin() || get(/databases/$(database)/documents/users/$(me())).data.get('totalJuzRead', 0) >= 3);
       allow update: if signedIn() && notBlocked()
-        && (resource.data.creatorId == me() || memberChangeOk())
+        && (resource.data.creatorId == me() || memberChangeOk() || helperChangeOk())
         && request.resource.data.creatorId == resource.data.creatorId
         && request.resource.data.code == resource.data.code
-        && request.resource.data.durationDays == resource.data.durationDays
+        // Hatim süresi 3-60 gün arasında değiştirilebilir (grubu kuran ya da izinli yardımcı).
+        && (request.resource.data.durationDays == resource.data.durationDays
+            || (request.resource.data.durationDays is int
+                && request.resource.data.durationDays >= 3 && request.resource.data.durationDays <= 60))
+        // Gizleme ve yardımcı izinleri yalnızca grubu kurana ait.
+        && (resource.data.creatorId == me()
+            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hidden', 'helperRemind', 'helperDuration']))
+        // En fazla 2 yardımcı; seçilen yardımcılar grubun üyesi olmalı.
+        && request.resource.data.get('helpers', []).size() <= 2
+        && (!('helpers' in request.resource.data.diff(resource.data).affectedKeys())
+            || request.resource.data.memberIds.hasAll(request.resource.data.get('helpers', [])))
+        && reminderOk()
         && request.resource.data.genderType == resource.data.genderType
         && request.resource.data.takenCount >= 0
         && request.resource.data.takenCount <= 30
@@ -197,6 +258,15 @@ service cloud.firestore {
         && request.resource.data.uid == null
         && request.resource.data.status == 'bos';
     }
+    // Hatim süresi değişince okunmamış cüzlerin son günü yeni bitiş tarihine çekilir
+    // (grubu kuran ya da süre izni olan yardımcı).
+    function deadlineOk() {
+      let g = getAfter(/databases/$(database)/documents/groups/$(resource.data.groupId)).data;
+      return (g.creatorId == me() || (me() in g.get('helpers', []) && g.get('helperDuration', true) != false))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['endAt', 'updatedAt'])
+        && resource.data.status in ['alindi', 'okunuyor']
+        && juzEndOk();
+    }
     function resetOk() {
       return juzGroup().creatorId == me()
         && request.resource.data.uid == null
@@ -219,6 +289,7 @@ service cloud.firestore {
           || (resource.data.uid == me()   // hesap silinirken adın anonimleştirilmesi
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userName']))
           || resetOk()       // grubu kuranın yeni hatim açması
+          || deadlineOk()    // hatim süresi değişince cüzün son günü
         );
       // Yönetici, alınmış ya da okunmuş cüzü gruptan siler: cüz yeniden boş olur.
       allow update: if isAdmin()
@@ -314,6 +385,57 @@ service cloud.firestore {
         && request.resource.data.text in ['🙂', '🤲', 'Maşallah', 'Allah kabul etsin', 'Tebrik ederim',
              'Rabbim zihin açıklığı versin', 'Teşekkür ederim', 'Allah razı olsun', "Allah'a hamd olsun", 'Rica ederim'];
       allow delete: if signedIn() && resource.data.fromUid == me();
+    }
+
+    // Yasin Dağıt: biri bir niyetle belli sayıda Yasin ister (1-7 gün); diğerleri Yasin alır,
+    // okuyunca "Bitirdim" der. Herkes yalnızca kendi satırını (takers.<uid>) değiştirir; sayaçlar
+    // o satırdaki değişiklikle birebir aynı artar ya da azalır.
+    function yasinTakerOk() {
+      let d = request.resource.data;
+      let o = resource.data;
+      let keys = d.diff(o).affectedKeys();
+      let nt = d.takers.get(me(), {'alinan': 0, 'okunan': 0});
+      let ot = o.takers.get(me(), {'alinan': 0, 'okunan': 0});
+      let dTake = nt.get('alinan', 0) - ot.get('alinan', 0);
+      let dRead = nt.get('okunan', 0) - ot.get('okunan', 0);
+      return keys.hasOnly(['takers', 'takerIds', 'takenCount', 'doneCount', 'status'])
+        && d.takers.diff(o.takers).affectedKeys().hasOnly([me()])
+        && nt.keys().hasOnly(['name', 'alinan', 'okunan'])
+        && nt.get('alinan', 0) is int && nt.get('okunan', 0) is int
+        && nt.get('okunan', 0) >= 0 && nt.get('okunan', 0) <= nt.get('alinan', 0)
+        && d.takerIds.toSet().difference(o.takerIds.toSet()).hasOnly([me()])
+        && o.takerIds.toSet().difference(d.takerIds.toSet()).size() == 0
+        && d.takenCount - o.takenCount == dTake
+        && d.doneCount - o.doneCount == dRead
+        && d.takenCount >= 0 && d.takenCount <= o.target
+        && ((dTake > 0 && dRead == 0 && o.status == 'acik' && request.time < o.endAt)   // Yasin alma
+            || (dTake == 0 && dRead == 1)                                                // bir Yasin okundu
+            || (dTake < 0 && dRead == 0))                                                // okunmayanları bırakma
+        && (!('status' in keys) || (o.status == 'acik' && d.status == 'tamamlandi' && d.doneCount >= o.target));
+    }
+    match /yasin/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && notBlocked() && !isGuest()
+        && request.resource.data.creatorId == me()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 80
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500
+        && request.resource.data.target is int
+        && request.resource.data.target >= 1 && request.resource.data.target <= 1000
+        && request.resource.data.durationDays is int
+        && request.resource.data.durationDays >= 1 && request.resource.data.durationDays <= 7
+        && request.resource.data.endAt is timestamp
+        && request.resource.data.endAt <= request.time + duration.value(7, 'd') + duration.value(2, 'h')
+        && request.resource.data.takenCount == 0 && request.resource.data.doneCount == 0
+        && request.resource.data.status == 'acik'
+        && request.resource.data.takerIds.size() == 0 && request.resource.data.takers.size() == 0;
+      allow update: if signedIn() && notBlocked() && (
+           (resource.data.creatorId == me()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'note'])
+            && request.resource.data.status in ['acik', 'kapandi', 'tamamlandi']
+            && request.resource.data.note is string && request.resource.data.note.size() <= 500)
+        || yasinTakerOk());
+      allow delete: if signedIn() && (resource.data.creatorId == me() || isAdmin());
     }
 
     // Destek / şikâyet / öneri yazışmaları: üye yalnızca kendininkini, yönetici hepsini görür.
