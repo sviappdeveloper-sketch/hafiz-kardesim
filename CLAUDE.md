@@ -33,6 +33,7 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - Kurrâlar arasında Sudais olmayacak.
 
 ## Son işlemler (en yeni en üstte)
+- 2026-12-01: Kullanıcı isteğiyle mağazalara gönderildi. Play: AAB 49 (commit 45410c2) kapalı test (alpha) kanalına yüklendi. iOS: sürüm **1.0.2+2** yapıldı, `app-store/metadata.json` whatsNew yazıldı, main `ios-yayin` dalına ileri sarılarak iPhone derlemesi + TestFlight + mağaza sayfası çalıştırıldı. Ardından main `asc-gonder` dalına ileri sarıldı: 1.0.2 (derleme 1004) **Apple incelemesine gönderildi**. Not: anlık bildirim sunucusu kurulumu (Cloudflare) bitmediyse bildirimler henüz çalışmaz; yenilikler metninde bu yüzden anılmadı.
 - 2026-11-29: Ana menüdeyken geri yapınca "Uygulamadan çıkılsın mı?" soruluyor (yalnız Hafız Kardeşim; diğer sekmelerde geri önce ana menüye döner).
 - 2026-11-29: **Anlık bildirim** (uygulama kapalıyken de), **kartsız/Blaze'siz**: kullanıcı Cloudflare'i seçti. Sunucu `cloudflare/bildirim/worker.js` (Cloudflare Workers ücretsiz). Uygulama olaydan sonra `PushService.haber(tur, id)` ile yalnız tur+belge kimliği gönderir (Firebase oturum anahtarıyla); sunucu anahtarı doğrular, belgeyi Firestore'dan okuyup gönderenin yetkisini denetler, alıcıyı/metni belgeden çıkarır, FCM ile yollar, aynı olayı bir kez gönderir. Olaylar: canlı ders daveti/cevabı, hoca-öğrenci isteği/kabulü, yeni ödev, ödev teslimi, arkadaşlık isteği/kabulü. Anahtarlar `pushTokens/{uid}.hafiz` (yalnız sunucu okur). Yayın `bildirim.yml` (Google anahtarını her yayında kendisi yeniler, `app/push` {hafiz, url} yazar; sonuç `log-bildirim`). Cloud Functions denemesi kaldırıldı.
 - 2026-11-29: **Ders hatırlatmaları**: Ayarlar › Bildirimler › Ders hatırlatmaları (varsayılan 08:30, 13:30, 20:30; saatler değiştirilebilir). Bugünün tekrarı, hocanın teslim edilmemiş ödevi, seri. O gün çalışıldıysa akşamki gelmez.
@@ -52,5 +53,6 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - Anlık bildirim için kullanıcı adımları: Cloudflare hesabı aç → API token ("Edit Cloudflare Workers") + Account ID'yi GitHub secret olarak ekle (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID) → Cloud Shell'de `tool/bildirim_kurulum.sh` → Actions › "Bildirim sunucusunu yayınla" › Run. iPhone için Apple Developer'da APNs anahtarı (.p8) oluşturup Firebase › Proje ayarları › Cloud Messaging'e yükle.
 - Yeni derlemede telefonda dene: canlı derste işaretlerin hızı, uzun bölümde (cüz) Ezber Oku akıcılığı, ders hatırlatmaları.
 - Ezber Oku'yu akışlı (streaming) Kur'an ses modeline (zipformer) geçirme kararı verildi. `model-yokla` ve `log-model` dallarındaki durumu kontrol et.
+- iOS 1.0.2 incelemede (1 Aralık); sonucu kontrol et. Play'de kapalı testte AAB 49 (1.0.1); main'deki 1.0.2 değişikliği yeni AAB üretirse sonraki yüklemede onu kullan.
 - Play'de kapalı testten üretime (production) geçiş, test kullanıcıları tamamlanınca yapılacak.
 - Kota yenilenince depoyu özele çevir.
