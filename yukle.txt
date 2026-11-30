@@ -1,0 +1,13 @@
+Running altool at path '/Applications/Xcode_26.3.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+2026-11-30 21:43:24.452  INFO: [ContentDelivery.Uploader.600001B047C0] 
+==========================================
+UPLOAD SUCCEEDED with no errors, 1 warning
+Delivery UUID: fadf9a1d-4e06-40d7-98cd-814fae7d62d8
+Transferred 125517672 bytes in 2.433 seconds (51.6MB/s, 412.729Mbps)
+==========================================
+2026-11-30 21:43:24.473  WARN: [altool.600001B047C0] SDK version issue. This app was built with the iOS 26.2 SDK. Starting April 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later, included in Xcode 27 or later, in order to be uploaded to App Store Connect or submitted for distribution. (90725)
+   server_warning : 
+      code : 90725
+      description : SDK version issue. This app was built with the iOS 26.2 SDK. Starting April 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later, included in Xcode 27 or later, in order to be uploaded to App Store Connect or submitted for distribution.
+No errors, 1 warnings, uploading archive at 'build/ios/ipa/Hafız Kardeşim.ipa'.

@@ -1,0 +1,17 @@
+Paket kimliği var: com.sviapp.hafizKardesim
+Apple ile Giriş yeteneği açıldı
+Anlık bildirim yeteneği açıldı
+Yetki dosyasına aps-environment eklendi
+App Store Connect kaydı var: Hafız Kardeşim 6836739399
+HATA POST /certificates -> 409 {
+  "errors" : [ {
+    "id" : "39e57874-b6a1-44c2-84a0-6e6912de8d52",
+    "status" : "409",
+    "code" : "ENTITY_ERROR",
+    "title" : "There is a problem with the request entity",
+    "detail" : "You already have a current Distribution certificate or a pending certificate request."
+  } ]
+}
+Sertifika sınırı dolu; en eski dağıtım sertifikası iptal ediliyor: 948A393SR8
+Dağıtım sertifikası hazır: C34KTKAYLP
+App Store profili hazır: eff17a33-ac15-4d4b-ab93-b290b745a29d
