@@ -1,0 +1,42 @@
+Uygulama: Hafız Kardeşim 6836739399 birincil dil: tr
+
+== Uygulama bilgileri
+   kategori yazıldı
+   ad / alt başlık / gizlilik adresi yazıldı
+Sürüm: 1.0.2 PREPARE_FOR_SUBMISSION
+
+== Telif
+
+== Sürüm metinleri
+   açıklama, anahtar kelimeler, tanıtım metni, destek adresi yazıldı
+   'Bu sürümdeki yenilikler' yazıldı
+
+== Ekran görüntüleri
+   yüklendi: 1.png
+   yüklendi: 2.png
+   yüklendi: 3.png
+   yüklendi: 4.png
+   yüklendi: 5.png
+   yüklendi: 6.png
+
+== Yaş derecelendirmesi
+   yaş derecelendirmesi kaydedildi: advertising=False, userGeneratedContent=True, messagingAndChat=False, parentalControls=False, ageAssurance=False, healthOrWellnessTopics=False, lootBox=False, gunsOrOtherWeapons=NONE
+
+== İçerik hakları
+
+== İnceleme bilgileri
+   iletişim ve inceleme notu yazıldı
+
+== Derleme
+   derleme 1004: VALID
+   derleme sürüme bağlandı: 1004
+
+== Kontroller
+   fiyat planı var
+
+== İncelemeye gönder
+   İNCELEMEYE GÖNDERİLDİ. Sonuç 1–3 gün içinde e-postayla gelir.
+
+== EKSİKLER / ELLE YAPILACAKLAR
+ - App Privacy (Uygulama Gizliliği) formu API ile doldurulamıyor: yanıtlar app-store/README.md içinde. Formu bir kez doldurup 'Yayımla' demen yeterli.
+Bitti.
