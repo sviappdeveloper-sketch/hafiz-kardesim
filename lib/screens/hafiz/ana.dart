@@ -9,6 +9,7 @@ import '../../hafiz/hoca_service.dart';
 import '../../hafiz/kayit.dart';
 import '../../hafiz/kuran.dart';
 import '../../hafiz/odev_ses.dart';
+import '../../hafiz/program.dart';
 import '../../hafiz/ses.dart';
 import '../../hafiz/yedek.dart';
 import '../../l10n/l10n.dart';
@@ -37,6 +38,7 @@ import 'hoca.dart';
 import 'ilerleme.dart';
 import 'oku.dart';
 import 'ortak.dart';
+import 'program.dart';
 import 'sec.dart';
 
 /// Hafız Kardeşim ana iskeleti: Ana Sayfa, Hoca–Öğrenci, ortada Dinlet, Arkadaşlar, Daha fazla.
@@ -327,6 +329,26 @@ class _AnaSekme extends StatelessWidget {
                   SayiKutu('${tekrar.length}', 'tekrar'),
                 ]),
               ),
+              const SizedBox(height: 10),
+              // Hafızlık Programı (sabak – sabki – manzil).
+              Builder(builder: (_) {
+                if (!Program.kurulu) {
+                  return _genis(Icons.event_note_rounded, 'Hafızlık Programı oluştur', 'Sabak · Sabki · Manzil — günlük ders planı',
+                      () => ac(const ProgramEkrani()));
+                }
+                final g = Program.bugun();
+                final ilk = g.hepsi.where((p) => !g.ok.contains(p.id)).firstOrNull;
+                return _genis(
+                    Icons.event_note_rounded,
+                    'Hafızlık Programı · bugün ${g.tamamSayisi}/${g.hepsi.length}',
+                    g.hepsiBitti
+                        ? 'Bugünün dersleri bitti ✓'
+                        : ilk == null
+                            ? '%${(Program.oran * 100).round()} tamam'
+                            : '${ilk.id.startsWith('s') ? 'Sabak' : ilk.id.startsWith('k') ? 'Sabki' : 'Manzil'}: ${ilk.etiket}',
+                    () => ac(const ProgramEkrani()),
+                    vurgu: !g.hepsiBitti);
+              }),
               const SizedBox(height: 10),
               if (tekrar.isNotEmpty) ...[
                 _genis(Icons.replay_circle_filled_outlined, 'Bugünün tekrarı · ${tekrar.length} ayet', Kuran.etiketListe(tekrar),

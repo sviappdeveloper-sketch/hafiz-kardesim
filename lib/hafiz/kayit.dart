@@ -105,6 +105,8 @@ class Kayit extends ChangeNotifier {
   Map<String, Map<String, int>> gunler = {};
   List<HataKaydi> hatalar = [];
   List<Oturum> gecmis = [];
+  /// Hafızlık Programı (sabak – sabki – manzil) ayarları ve günlük planlar.
+  Map<String, dynamic> prog = {};
   int oturumSayisi = 0;
   File? _dosya;
   Timer? _yaz;
@@ -122,6 +124,7 @@ class Kayit extends ChangeNotifier {
     gunler = {};
     hatalar = [];
     gecmis = [];
+    prog = {};
     oturumSayisi = 0;
     if (await _dosya!.exists()) {
       try {
@@ -145,7 +148,18 @@ class Kayit extends ChangeNotifier {
     gecmis = [for (final o in (m['gecmis'] ?? const []) as List) Oturum.fromJson(o as Map)];
     oturumSayisi = (m['n'] ?? 0) as int;
     degisti = (m['degisti'] ?? 0) as int;
+    final pr = m['prog'];
+    prog = pr is Map ? _derinKopya(pr) : {};
   }
+
+  static Map<String, dynamic> _derinKopya(Map m) => {
+        for (final e in m.entries)
+          e.key as String: e.value is Map
+              ? _derinKopya(e.value as Map)
+              : e.value is List
+                  ? List<dynamic>.from(e.value as List)
+                  : e.value
+      };
 
   Map<String, dynamic> json() => {
         'surum': 1,
@@ -156,7 +170,19 @@ class Kayit extends ChangeNotifier {
         'gun': gunler,
         'hata': [for (final h in hatalar) h.toJson()],
         'gecmis': [for (final o in gecmis) o.toJson()],
+        if (prog.isNotEmpty) 'prog': prog,
       };
+
+  /// Hafızlık Programı değişti. [sessiz]: ekran çizilirken çağrıldıysa yalnız diske yazar.
+  void programKaydet({bool sessiz = false}) {
+    if (sessiz) {
+      degisti = DateTime.now().millisecondsSinceEpoch;
+      _yaz?.cancel();
+      _yaz = Timer(const Duration(milliseconds: 400), yazSimdi);
+      return;
+    }
+    _kaydet();
+  }
 
   void _kaydet() {
     degisti = DateTime.now().millisecondsSinceEpoch;
