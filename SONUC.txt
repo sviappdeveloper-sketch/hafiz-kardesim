@@ -1,0 +1,4 @@
+durum: success  commit: e39a77c  Thu Dec  3 13:06:07 UTC 2026
+sunucu: 
+
+KURULUM BEKLENİYOR: GitHub secret'ları CLOUDFLARE_API_TOKEN ve CLOUDFLARE_ACCOUNT_ID eklenmeli.
