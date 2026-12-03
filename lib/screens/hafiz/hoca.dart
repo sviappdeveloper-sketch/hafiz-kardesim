@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../hafiz/hoca_service.dart';
 import '../../hafiz/kuran.dart';
 import '../../hafiz/odev_ses.dart';
+import '../../models/constants.dart';
 import '../../models/models.dart';
 import '../../services/social_service.dart';
 import '../../theme/app_theme.dart';
@@ -14,6 +15,7 @@ import '../../widgets/hafiz_rol.dart';
 import '../../widgets/sekme_geri.dart';
 import 'bildir.dart';
 import 'canli.dart';
+import 'hocalik.dart';
 import 'ilerleme.dart';
 import 'oku.dart';
 import 'sec.dart';
@@ -48,11 +50,40 @@ class HocaEkrani extends StatelessWidget {
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 40), children: [
               CanliDavetler(me: me),
               _KodKarti(me: me),
+              if (me.hafizRol == HafizRol.hafiz)
+                HocalikKarti(me: me, ogrenciSayisi: ogrenciler.length)
+              else
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: OrnateCard(
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SiniflarEkrani(me: me))),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                    child: Row(children: [
+                      Icon(Icons.groups_2_outlined, color: AppColors.goldLight),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text('Sınıflarım ve notlarım', style: AppText.body(15, weight: FontWeight.w700))),
+                      Icon(Icons.chevron_right, color: AppColors.muted),
+                    ]),
+                  ),
+                ),
               if (gelen.isNotEmpty) ...[
                 const SectionTitle('Gelen istekler'),
                 for (final b in gelen) _gelenKart(context, b),
               ],
               const SectionTitle('Hocalarım'),
+              if (!me.isGuest)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: GoldButton(
+                    label: 'Ders için hocanı seç',
+                    icon: Icons.school_outlined,
+                    outlined: hocalar.isNotEmpty,
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => HocaSecEkrani(me: me, mevcut: {for (final b in l) if (b.ogrenci == me.id) b.hoca}))),
+                  ),
+                ),
               if (hocalar.isEmpty)
                 _bos('Henüz hocan yok. Sağ üstteki + ile hocana istek gönder ya da hocandan sana istek göndermesini iste.'),
               for (final b in hocalar) _hocaKart(context, b),
@@ -190,6 +221,7 @@ class HocaEkrani extends StatelessWidget {
             PopupMenuButton<String>(
               onSelected: (v) => _menu(context, b, v),
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'takdir', child: Text('Hocama takdir ver')),
                 PopupMenuItem(value: 'gecmis', child: Text('Bu hocayla geçmiş')),
                 PopupMenuItem(value: 'sil', child: Text('Bağı kaldır')),
                 PopupMenuItem(value: 'bildir', child: Text('Suistimal bildir')),
@@ -198,6 +230,19 @@ class HocaEkrani extends StatelessWidget {
           ]),
           _son(b),
           _odev(context, b, ogrenciyim: true),
+          // Ödev dışında gönderilen okuma (ödev varken teslim ödev kartında görünür).
+          if (b.odev == null) TeslimKarti(bag: b, hocayim: false, bosGoster: false),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: GoldButton(label: 'Okumamı gönder', icon: Icons.upload_outlined, outlined: true, onPressed: () => okumamiGonder(context, b)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: GoldButton(
+                  label: 'Takdir ver', icon: Icons.star_outline_rounded, outlined: true, onPressed: () => takdirEt(context, me, b.hoca, b.karsiAd(me.id))),
+            ),
+          ]),
           const SizedBox(height: 8),
           GoldButton(
             label: 'Hocama canlı dinlet',
@@ -239,6 +284,8 @@ class HocaEkrani extends StatelessWidget {
           ]),
           _son(b),
           _odev(context, b, ogrenciyim: false),
+          // Öğrencinin ödev dışında gönderdiği okuma.
+          if (b.odev == null) TeslimKarti(bag: b, hocayim: true, bosGoster: false),
           const SizedBox(height: 8),
           Row(children: [
             Expanded(
@@ -264,7 +311,9 @@ class HocaEkrani extends StatelessWidget {
       );
 
   Future<void> _menu(BuildContext context, Bag b, String v) async {
-    if (v == 'bildir') {
+    if (v == 'takdir') {
+      await takdirEt(context, me, b.hoca, b.karsiAd(me.id));
+    } else if (v == 'bildir') {
       await suistimalBildir(context, me, b.karsi(me.id), b.karsiAd(me.id), bag: b);
     } else if (v == 'gecmis') {
       Navigator.push(context, MaterialPageRoute(builder: (_) => GecmisEkrani(kisiUid: b.karsi(me.id), baslik: b.karsiAd(me.id))));

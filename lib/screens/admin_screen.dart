@@ -26,14 +26,15 @@ class AdminScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 9,
-      initialIndex: baslangic == 'anaekran' ? 6 : baslangic == 'duyuru' ? 8 : 0,
+      length: 10,
+      initialIndex: switch (baslangic) { 'gozcu' => 2, 'anaekran' => 7, 'duyuru' => 9, _ => 0 },
       child: Scaffold(
         appBar: AppBar(
           title: Text(lt('Yönetim')),
           bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
             const Tab(child: _SuistimalSekmeBasligi()),
             Tab(text: lt('Üyeler')),
+            const Tab(child: AdminGozcuSekmesi()),
             Tab(text: lt('Gruplar')),
             Tab(text: lt('Mesajlar')),
             Tab(text: lt('İşbirliği talepleri')),
@@ -51,6 +52,7 @@ class AdminScreen extends StatelessWidget {
               child: TabBarView(children: [
                 const _Suistimaller(),
                 AdminMembers(me: me),
+                const AdminGozculer(),
                 AdminGroups(me: me),
                 const _Threads(),
                 const _AdRequests(),

@@ -15,7 +15,10 @@ class NameChange {
 }
 
 class AppUser {
-  AppUser({required this.id, required this.name, required this.gender, this.totalJuzRead = 0, this.hatimsJoined = 0, this.monthReads = const {}, this.monthLast = const {}, this.blocked = false, this.createdAt, this.duaRead = const {}, this.friendRequestsOpen = true, this.hafizRol = '', this.nameHistory = const []});
+  AppUser({required this.id, required this.name, required this.gender, this.totalJuzRead = 0, this.hatimsJoined = 0, this.monthReads = const {}, this.monthLast = const {}, this.blocked = false, this.createdAt, this.duaRead = const {}, this.friendRequestsOpen = true, this.hafizRol = '', this.nameHistory = const [], this.hafizGozcu = ''});
+
+  /// Hafız Kardeşim gözcü durumu: '', istek, teklif, onayli, red.
+  final String hafizGozcu;
 
   /// Ad değişiklikleri (eskiden yeniye).
   final List<NameChange> nameHistory;
@@ -65,6 +68,7 @@ class AppUser {
       createdAt: _ts(m['createdAt']),
       friendRequestsOpen: m['friendRequestsOpen'] != false,
       hafizRol: (m['hafizRol'] ?? '') is String ? (m['hafizRol'] ?? '') as String : '',
+      hafizGozcu: m['hafizGozcu'] is String ? m['hafizGozcu'] as String : '',
       nameHistory: [
         for (final e in (m['nameHistory'] is List ? m['nameHistory'] as List : const []))
           if (e is Map) NameChange('${e['from'] ?? ''}', '${e['to'] ?? ''}', _ts(e['at'])),

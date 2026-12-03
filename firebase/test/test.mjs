@@ -167,6 +167,50 @@ await t('yönetici duyuru metnini sonradan değiştiremez', false, () => updateD
 await t('üye duyuru silemez', false, () => deleteDoc(doc(X, 'hafizDuyurular', 'D1')));
 await t('yönetici duyuru siler', true, () => deleteDoc(doc(ADM, 'hafizDuyurular', 'D1')));
 
+// ---------- Hafız Kardeşim hocalık: hoca listesi, gözcü, takdir, sınıf ----------
+await env.withSecurityRulesDisabled(async c => {
+  const db = c.firestore();
+  for (const [u, g, r] of [['H1', 'erkek', 'hafiz'], ['H2', 'erkek', 'hafiz'], ['T1', 'erkek', 'talebe'], ['T2', 'erkek', ''], ['HK', 'kadin', 'hafiz']])
+    await setDoc(doc(db, 'users', u), { name: u, gender: g, hafizRol: r });
+  await setDoc(doc(db, 'hafizBag', 'H1_T1'), { hoca: 'H1', ogrenci: 'T1', uyeler: ['H1', 'T1'], isteyen: 'T1', durum: 'kabul' });
+});
+const H1 = ctx('H1'), H2 = ctx('H2'), T1 = ctx('T1'), T2 = ctx('T2'), HK = ctx('HK');
+const hoca = (ad, g, extra = {}) => ({ ad, gender: g, ders: true, takip: false, sayi: 0, gozcu: false, tanitim: '', at: serverTimestamp(), ...extra });
+await t('hafız ders vermeye hazırım der', true, () => setDoc(doc(H1, 'hafizHocalar', 'H1'), hoca('H1', 'erkek')));
+await t('hafız olmayan hoca listesine giremez', false, () => setDoc(doc(T1, 'hafizHocalar', 'T1'), hoca('T1', 'erkek')));
+await t('başka cinsiyetle listeye giremez', false, () => setDoc(doc(HK, 'hafizHocalar', 'HK'), hoca('HK', 'erkek')));
+await t('onaysız gözcü rozeti takamaz', false, () => setDoc(doc(H1, 'hafizHocalar', 'H1'), hoca('H1', 'erkek', { gozcu: true })));
+await t('bey talebe bey hocayı görür', true, () => getDoc(doc(T1, 'hafizHocalar', 'H1')));
+await t('hanım bey hocayı göremez', false, () => getDoc(doc(HK, 'hafizHocalar', 'H1')));
+await t('kendi gözcülüğünü onaylayamaz', false, () => updateDoc(doc(H2, 'users', 'H2'), { hafizGozcu: 'onayli' }));
+await t('gözcülük isteği gönderir', true, () => updateDoc(doc(H2, 'users', 'H2'), { hafizGozcu: 'istek' }));
+await t('yönetici gözcü onaylar', true, () => updateDoc(doc(ADM, 'users', 'H2'), { hafizGozcu: 'onayli' }));
+await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'app', 'hafizAyar'), { gozcuOnayi: true }));
+await t('onay açıkken gözcü olmayan hazır olamaz', false, () => updateDoc(doc(H1, 'hafizHocalar', 'H1'), { takip: true }));
+await t('onay açıkken gözcü hazır olur', true, () => setDoc(doc(H2, 'hafizHocalar', 'H2'), hoca('H2', 'erkek', { gozcu: true })));
+await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'app', 'hafizAyar'), { gozcuOnayi: false }));
+await t('talebe hocasına takdir verir', true, () => setDoc(doc(T1, 'hafizHocalar', 'H1', 'takdir', 'T1'), { puan: 5, at: serverTimestamp() }));
+await t('bağı olmayan takdir veremez', false, () => setDoc(doc(T2, 'hafizHocalar', 'H1', 'takdir', 'T2'), { puan: 5, at: serverTimestamp() }));
+await t('takdir 1-5 arası', false, () => setDoc(doc(T1, 'hafizHocalar', 'H1', 'takdir', 'T1'), { puan: 9, at: serverTimestamp() }));
+const sinif = { hoca: 'H1', ad: 'Sabah sınıfı', ogrenciler: [], yardimcilar: [], uyeler: ['H1'], adlar: { H1: 'H1' }, olusturma: serverTimestamp() };
+await t('hoca sınıf açar', true, () => setDoc(doc(H1, 'hafizSinif', 'S1'), sinif));
+await t('başkası adına sınıf açılamaz', false, () => setDoc(doc(T2, 'hafizSinif', 'S2'), { ...sinif, uyeler: ['T2'] }));
+await t('hoca öğrencisini sınıfa ekler', true, () => updateDoc(doc(H1, 'hafizSinif', 'S1'), { ogrenciler: ['T1'], uyeler: ['H1', 'T1'], eklenen: 'T1' }));
+await t('bağı olmayanı sınıfa ekleyemez', false, () => updateDoc(doc(H1, 'hafizSinif', 'S1'), { ogrenciler: ['T1', 'T2'], uyeler: ['H1', 'T1', 'T2'], eklenen: 'T2' }));
+await t('başka cinsiyetten yardımcı atanamaz', false, () => updateDoc(doc(H1, 'hafizSinif', 'S1'), { yardimcilar: ['HK'], uyeler: ['H1', 'T1', 'HK'], eklenen: 'HK' }));
+await t('hoca yardımcı atar', true, () => updateDoc(doc(H1, 'hafizSinif', 'S1'), { yardimcilar: ['H2'], uyeler: ['H1', 'T1', 'H2'], eklenen: 'H2' }));
+const odev = { p: [1, 7], etiket: 'Fâtiha', not: '', ts: Timestamp.now(), sinif: 'S1', veren: 'H2' };
+await t('yardımcı sınıf ödevi verir', true, () => updateDoc(doc(H2, 'hafizSinif', 'S1'), { odev }));
+await t('yardımcı öğrencinin bağına sınıf ödevi yazar', true, () => updateDoc(doc(H2, 'hafizBag', 'H1_T1'), { odev }));
+await t('yabancı bağa ödev yazamaz', false, () => updateDoc(doc(T2, 'hafizBag', 'H1_T1'), { odev: { ...odev, veren: 'T2' } }));
+await t('yardımcı sınıfa kimseyi ekleyemez', false, () => updateDoc(doc(H2, 'hafizSinif', 'S1'), { ogrenciler: ['T1', 'T2'], uyeler: ['H1', 'T1', 'H2', 'T2'], eklenen: 'T2' }));
+const not = (ogr, veren) => ({ ogrenci: ogr, veren, verenAd: veren, derece: 'pekiyi', metin: 'Maşallah', ts: serverTimestamp() });
+await t('yardımcı not verir', true, () => setDoc(doc(H2, 'hafizSinif', 'S1', 'notlar', 'N1'), not('T1', 'H2')));
+await t('sınıfta olmayana not verilemez', false, () => setDoc(doc(H1, 'hafizSinif', 'S1', 'notlar', 'N2'), not('T2', 'H1')));
+await t('öğrenci kendi notunu görür', true, () => getDoc(doc(T1, 'hafizSinif', 'S1', 'notlar', 'N1')));
+await t('öğrenci not veremez', false, () => setDoc(doc(T1, 'hafizSinif', 'S1', 'notlar', 'N3'), not('T1', 'T1')));
+await t('öğrenci sınıftan ayrılır', true, () => updateDoc(doc(T1, 'hafizSinif', 'S1'), { ogrenciler: [], uyeler: ['H1', 'H2'] }));
+
 await env.cleanup();
 console.log(`\n${ok} geçti, ${bad} başarısız`);
 process.exit(bad ? 1 : 0);

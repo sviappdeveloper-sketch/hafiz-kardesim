@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../hafiz/hocalik.dart';
+import '../models/constants.dart';
+import '../models/models.dart';
+import '../services/admin_service.dart';
 import '../services/hafiz_duyuru_service.dart';
 import '../services/hafiz_duzen_service.dart';
 import '../theme/app_theme.dart';
@@ -412,4 +416,142 @@ class _AdminDuyuruState extends State<AdminDuyuru> {
       ),
     ]);
   }
+}
+
+/// Yönetim › Gözcüler: hafızların gözcülük istekleri, onaylı gözcüler, teklifler ve
+/// "Hoca listesinde yalnız gözcüler görünsün" ayarı.
+class AdminGozculer extends StatelessWidget {
+  const AdminGozculer({super.key});
+
+  Future<void> _teklif(BuildContext context) async {
+    final uyeler = await AdminService.members().first;
+    final adaylar = uyeler.where((u) => u.hafizRol == HafizRol.hafiz && u.hafizGozcu != Gozcu.onayli && u.hafizGozcu != Gozcu.teklif).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    if (!context.mounted) return;
+    final ara = ValueNotifier<String>('');
+    final u = await showModalBottomSheet<AppUser>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.ink,
+      builder: (c) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(c).size.height * .75,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: TextField(
+                autofocus: true,
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Hafız ara'),
+                onChanged: (v) => ara.value = v.toLowerCase(),
+              ),
+            ),
+            Expanded(
+              child: ValueListenableBuilder<String>(
+                valueListenable: ara,
+                builder: (c, q, _) {
+                  final l = adaylar.where((x) => q.isEmpty || x.name.toLowerCase().contains(q)).toList();
+                  if (l.isEmpty) return Center(child: Text('Hafız bulunamadı.', style: AppText.body(14, color: AppColors.muted)));
+                  return ListView(children: [
+                    for (final x in l)
+                      ListTile(
+                        leading: const Icon(Icons.person_outline),
+                        title: Text(x.name),
+                        subtitle: Text(Gender.label(x.gender)),
+                        onTap: () => Navigator.pop(c, x),
+                      ),
+                  ]);
+                },
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (u == null || !context.mounted) return;
+    await runGuarded(context, () => Hocalik.yoneticiGozcu(u.id, Gozcu.teklif),
+        success: '${u.name} için gözcülük teklifi gönderildi. Kabul edince gözcü olur.');
+  }
+
+  Widget _liste(String durum, String bos, List<(String, IconData, String)> isler) => StreamBuilder<List<AppUser>>(
+        stream: Hocalik.gozcuDurumundakiler(durum),
+        builder: (context, s) {
+          if (s.hasError) return Text(errorText(s.error!), style: AppText.body(13));
+          final l = s.data ?? const <AppUser>[];
+          if (l.isEmpty) return Text(bos, style: AppText.body(13, color: AppColors.muted));
+          return Column(children: [
+            for (final u in l)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OrnateCard(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(u.name, style: AppText.body(15, weight: FontWeight.w700)),
+                        Text(Gender.label(u.gender), style: AppText.body(12, color: AppColors.muted)),
+                      ]),
+                    ),
+                    for (final i in isler)
+                      IconButton(
+                        tooltip: i.$3,
+                        icon: Icon(i.$2, color: i.$1 == Gozcu.onayli ? AppColors.done : AppColors.danger),
+                        onPressed: () => runGuarded(context, () => Hocalik.yoneticiGozcu(u.id, i.$1), success: '${u.name}: ${i.$3}'),
+                      ),
+                  ]),
+                ),
+              ),
+          ]);
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 40), children: [
+      Text(
+        'Gözcü, yöneticinin onayladığı hafızdır; hoca listesinde ✓ Gözcü rozetiyle görünür. Hafızlar istek gönderir ya da '
+        'sen teklif edersin. Aşağıdaki ayar açıkken hoca listesinde yalnız gözcüler görünür; kapalıyken "Ders vermeye / '
+        'takip etmeye hazırım" diyen bütün hafızlar görünür. Liste her zaman yalnız aynı cinsiyete görünür.',
+        style: AppText.body(13, color: AppColors.muted),
+      ),
+      const SizedBox(height: 8),
+      StreamBuilder<bool>(
+        stream: Hocalik.gozcuOnayi(),
+        builder: (context, s) => OrnateCard(
+          padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: s.data ?? false,
+            onChanged: (v) => runGuarded(context, () => Hocalik.gozcuOnayiYap(v),
+                success: v ? 'Hoca listesinde artık yalnız gözcüler görünür' : 'Hazır olan bütün hafızlar listede görünür'),
+            title: Text('Gözcü onayı gereksin', style: AppText.body(15, weight: FontWeight.w700)),
+            subtitle: Text('Açıksa yalnız onaylı gözcüler ders verebilir / takip edebilir', style: AppText.body(12, color: AppColors.muted)),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      GoldButton(label: 'Bir hafıza gözcülük teklif et', icon: Icons.verified_outlined, outlined: true, onPressed: () => _teklif(context)),
+      const SizedBox(height: 16),
+      const SectionTitle('Gözcülük istekleri'),
+      _liste(Gozcu.istek, 'Bekleyen istek yok.', const [(Gozcu.onayli, Icons.check_circle_outline, 'Onayla'), (Gozcu.red, Icons.cancel_outlined, 'Reddet')]),
+      const SizedBox(height: 12),
+      const SectionTitle('Gözcüler'),
+      _liste(Gozcu.onayli, 'Henüz gözcü yok.', const [('', Icons.remove_circle_outline, 'Gözcülükten al')]),
+      const SizedBox(height: 12),
+      const SectionTitle('Cevap bekleyen teklifler'),
+      _liste(Gozcu.teklif, 'Bekleyen teklif yok.', const [('', Icons.undo, 'Teklifi geri al')]),
+    ]);
+  }
+}
+
+/// Yönetim sekme başlığı: bekleyen gözcülük isteği sayısıyla.
+class AdminGozcuSekmesi extends StatelessWidget {
+  const AdminGozcuSekmesi({super.key});
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<AppUser>>(
+        stream: Hocalik.gozcuDurumundakiler(Gozcu.istek),
+        builder: (context, s) {
+          final n = s.data?.length ?? 0;
+          return Text(n > 0 ? 'Gözcüler ($n)' : 'Gözcüler');
+        },
+      );
 }

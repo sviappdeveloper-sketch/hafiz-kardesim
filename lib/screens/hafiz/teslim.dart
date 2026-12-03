@@ -13,9 +13,15 @@ String _sure(int sn) => sn >= 60 ? '${sn ~/ 60} dk ${sn % 60} sn' : '$sn sn';
 /// Ödevin teslim durumu: öğrenci "Dersi bitirdim" deyince sonuç ve okuma sesi burada görünür.
 /// Hoca sesi dinleyip silebilir; öğrenci kendi gönderdiği sesi dinleyebilir.
 class TeslimKarti extends StatelessWidget {
-  const TeslimKarti({super.key, required this.bag, required this.hocayim});
+  const TeslimKarti({super.key, required this.bag, required this.hocayim, this.silebilir = true, this.bosGoster = true});
+
+  /// Teslim yokken bilgi satırı gösterilsin mi (ödevsiz bağda gösterilmez).
+  final bool bosGoster;
   final Bag bag;
   final bool hocayim;
+
+  /// Sınıf yardımcısı dinler ama silemez.
+  final bool silebilir;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<Teslim?>(
@@ -23,6 +29,7 @@ class TeslimKarti extends StatelessWidget {
         builder: (context, s) {
           final t = s.data;
           if (t == null) {
+            if (!bosGoster) return const SizedBox();
             return Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(hocayim ? '⏳ Öğrenci henüz bitirmedi' : 'Ödevi okuyup "Dersi bitirdim"e basınca sonucun ve okuma sesin hocana gider.',
@@ -35,7 +42,7 @@ class TeslimKarti extends StatelessWidget {
               child: Text('⏳ Okuma sesi gönderiliyor…', style: AppText.body(12.5, color: AppColors.muted)),
             );
           }
-          final eski = t.odevTs != 0 && t.odevTs != OdevSes.odevTs(bag);
+          final eski = !t.serbest && t.odevTs != 0 && t.odevTs != OdevSes.odevTs(bag);
           final tarih = t.ts == null ? '' : ' · ${formatDateTime(t.ts!)}';
           final sy = t.sayilar;
           final ayrinti = sy.length >= 4 ? ' · ${sy[0]} doğru, ${sy[1]} hatalı, ${sy[2]} atlanan' : '';
@@ -49,7 +56,7 @@ class TeslimKarti extends StatelessWidget {
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(
-                '${eski ? '✓ Önceki ödev bitirildi' : (hocayim ? '✓ Öğrencin dersi bitirdi' : '✓ Dersi bitirdin, hocana gönderildi')} · %${t.puan}',
+                '${t.serbest ? (hocayim ? '🎧 Öğrencin okumasını gönderdi' : '✓ Okuman hocana gönderildi') : eski ? '✓ Önceki ödev bitirildi' : (hocayim ? '✓ Öğrencin dersi bitirdi' : '✓ Dersi bitirdin, hocana gönderildi')} · %${t.puan}',
                 style: AppText.body(14, weight: FontWeight.w700),
               ),
               Text('${t.etiket} · ${_sure(t.sure)}$ayrinti$tarih', style: AppText.body(12, color: AppColors.muted)),
@@ -58,7 +65,7 @@ class TeslimKarti extends StatelessWidget {
               Row(children: [
                 if (t.sesVar) Expanded(child: TeslimOynatici(teslim: t, hocayim: hocayim)),
                 if (!t.sesVar) Expanded(child: Text('Ses kaydı yok', style: AppText.body(12, color: AppColors.muted))),
-                if (hocayim)
+                if (hocayim && silebilir)
                   IconButton(
                     tooltip: 'Sil',
                     onPressed: () async {

@@ -29,6 +29,8 @@ class Teslim {
   DateTime? get ts => (m['ts'] as Timestamp?)?.toDate();
   /// Teslim edilen ödevin verildiği an (ödev değişince eski teslim "önceki ödev" sayılır).
   int get odevTs => (m['odevTs'] as num?)?.toInt() ?? 0;
+  /// Öğrencinin ödev dışında kendiliğinden gönderdiği okuma.
+  bool get serbest => m['serbest'] == true;
 }
 
 class OdevSes {
@@ -95,6 +97,9 @@ class OdevSes {
       'hz': 16000,
       'dinlendi': false,
       'odevTs': odevTs(bag),
+      if (bag.odev?['serbest'] == true) 'serbest': true,
+      // Sınıf ödeviyse sınıfın yardımcıları da dinleyebilsin.
+      if ((bag.odev?['sinif'] ?? '') is String && (bag.odev?['sinif'] ?? '') != '') 'sinif': bag.odev!['sinif'],
       'ts': FieldValue.serverTimestamp(),
     });
     PushService.haber('teslim', bag.id);
