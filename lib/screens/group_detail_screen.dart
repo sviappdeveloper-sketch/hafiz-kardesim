@@ -800,6 +800,46 @@ class _JuzSheet extends StatefulWidget {
 class _JuzSheetState extends State<_JuzSheet> {
   bool _busy = false;
 
+  Future<void> _adminClear(HatimGroup g, Juz j) async {
+    var adjust = j.isDone;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(lt('{0}. cüzü gruptan sil', [j.number]), style: AppText.display(24)),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+              j.isDone
+                  ? lt('{0} adlı üyenin bu cüzdeki "okundu" işareti kalkacak ve cüz yeniden boş olacak; grupta başkası alabilecek.', [j.userName ?? ''])
+                  : lt('Cüz {0} adlı üyeden alınacak ve yeniden boş olacak; grupta başkası alabilecek.', [j.userName ?? '']),
+              style: AppText.body(14),
+            ),
+            if (g.isCompleted) ...[
+              const SizedBox(height: 8),
+              Text(lt('Bu hatim tamamlanmıştı; cüz silinince hatim yeniden devam ediyor olur.'), style: AppText.body(13, color: AppColors.muted)),
+            ],
+            if (j.isDone)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: adjust,
+                onChanged: (v) => setD(() => adjust = v ?? false),
+                title: Text(lt('Üyenin okunan cüz sayısından da 1 düş'), style: AppText.body(14)),
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(lt('Vazgeç'))),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(lt('Sil'), style: AppText.body(14, weight: FontWeight.w700, color: AppColors.danger)),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _do(() => AdminService.clearJuz(g.id, j.number, adjustStats: adjust), lt('{0}. cüz gruptan silindi.', [j.number]));
+  }
+
   Future<void> _do(Future<void> Function() action, String success) async {
     setState(() => _busy = true);
     try {
@@ -888,6 +928,16 @@ class _JuzSheetState extends State<_JuzSheet> {
       }
     } else {
       note = lt('{0} okuyor. Süresi dolar da okunmazsa yeniden alınabilir.', [j.userName]);
+    }
+
+    // Yönetici: alınmış ya da okunmuş cüzü gruptan kaldırır (okundu işareti kalkar, cüz boşa çıkar).
+    if (AuthService.isAdmin && !j.isEmpty && j.uid != null) {
+      buttons.add(TextButton.icon(
+        style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+        onPressed: _busy ? null : () => _adminClear(g, j),
+        icon: const Icon(Icons.remove_circle_outline),
+        label: Text(j.isDone ? lt('Okunan cüzü gruptan sil (yönetici)') : lt('Cüzü gruptan sil (yönetici)')),
+      ));
     }
 
     return SafeArea(

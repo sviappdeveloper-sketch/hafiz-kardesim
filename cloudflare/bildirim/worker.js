@@ -119,6 +119,21 @@ const ISLER = {
     });
   },
 
+  /** Yöneticiden herkese genel mesaj (Hafız Kardeşim › Yönetim › Duyuru).
+   *  Belgeyi yalnız yönetici yazabilir (Firestore kuralı); yazanın bu oturum olduğu da denetlenir. */
+  async duyuru(env, uid, id, ctx) {
+    const d = await belge(env, `hafizDuyurular/${id}`);
+    if (!d || d.by !== uid || !d.text) return { atlandi: 'yetki' };
+    if (!(await ilkKez(`duyuru/${id}`, 7 * 86400))) return { tekrar: 1 };
+    const metin = String(d.text);
+    return konuyaGonder(env, 'hafiz-duyuru', {
+      baslik: 'Hafız Kardeşim',
+      metin: metin.length > 900 ? metin.slice(0, 900) + '…' : metin,
+      veri: { tur: 'duyuru', id, onde: 1 },
+      kanal: 'hafiz_duyuru', omur: 7 * 86400,
+    });
+  },
+
   /** Arkadaşlık isteği (gönderen: isteyen) ya da kabulü (gönderen: alıcı). */
   async arkadas(env, uid, id, ctx) {
     const r = await belge(env, `friendRequests/${id}`);
@@ -183,6 +198,28 @@ async function gonder(env, ctx, alici, { baslik, metin, veri = {}, kanal = 'hafi
   }));
   if (sil.length) ctx.waitUntil(anahtarSil(env, alici, sil));
   return { telefon: tokens.length, giden };
+}
+
+/** Bir konuya abone bütün telefonlara bildirim (duyuru). */
+async function konuyaGonder(env, konu, { baslik, metin, veri = {}, kanal = 'hafiz_anlik', omur = 3600 }) {
+  const t = await erisim(env);
+  const data = Object.fromEntries(Object.entries(veri).map(([k, v]) => [k, String(v)]));
+  const r = await fetch(`https://fcm.googleapis.com/v1/projects/${PROJE}/messages:send`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ message: {
+      topic: konu,
+      notification: { title: baslik, body: metin },
+      data,
+      android: { priority: 'HIGH', ttl: `${omur}s`, notification: { channel_id: kanal, sound: 'default' } },
+      apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } },
+    } }),
+  });
+  if (!r.ok) {
+    console.log('fcm konu', r.status, (await r.text()).slice(0, 300));
+    return { hata: 'fcm' };
+  }
+  return { giden: 1 };
 }
 
 async function anahtarSil(env, uid, tokens) {

@@ -156,6 +156,17 @@ await t('süresi dolmuş etkinlikten Yasin alma', false, () => updateDoc(doc(B, 
 await t('başkasının etkinliğini silme', false, () => deleteDoc(doc(X, 'yasin', 'Y9')));
 await t('kendi etkinliğini silme', true, () => deleteDoc(doc(A, 'yasin', 'Y9')));
 
+// ---------- Hafız Kardeşim duyuruları ----------
+const ADM = env.authenticatedContext('ADM', { email: 'sviapp.developer@gmail.com', email_verified: true, firebase: { sign_in_provider: 'password' } }).firestore();
+await t('yönetici Hafız duyurusu yazar', true, () => setDoc(doc(ADM, 'hafizDuyurular', 'D1'), { text: 'Selam', at: serverTimestamp(), by: 'ADM', hedef: 'program' }));
+await t('üye Hafız duyurusu okur', true, () => getDoc(doc(A, 'hafizDuyurular', 'D1')));
+await t('üye Hafız duyurusu yazamaz', false, () => setDoc(doc(X, 'hafizDuyurular', 'D2'), { text: 'x', at: serverTimestamp(), by: 'X' }));
+await t('yönetici başkası adına duyuru yazamaz', false, () => setDoc(doc(ADM, 'hafizDuyurular', 'D3'), { text: 'x', at: serverTimestamp(), by: 'A' }));
+await t('yönetici ilgili yeri değiştirir', true, () => updateDoc(doc(ADM, 'hafizDuyurular', 'D1'), { hedef: 'ezber' }));
+await t('yönetici duyuru metnini sonradan değiştiremez', false, () => updateDoc(doc(ADM, 'hafizDuyurular', 'D1'), { text: 'başka' }));
+await t('üye duyuru silemez', false, () => deleteDoc(doc(X, 'hafizDuyurular', 'D1')));
+await t('yönetici duyuru siler', true, () => deleteDoc(doc(ADM, 'hafizDuyurular', 'D1')));
+
 await env.cleanup();
 console.log(`\n${ok} geçti, ${bad} başarısız`);
 process.exit(bad ? 1 : 0);

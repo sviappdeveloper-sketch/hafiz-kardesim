@@ -116,6 +116,8 @@ class NotificationService {
           description: 'Hocan ya da öğrencin seni canlı derse çağırınca', importance: Importance.max));
       await _android?.createNotificationChannel(const AndroidNotificationChannel('hafiz_anlik', 'Ödev ve istekler',
           description: 'Yeni ödev, ödev teslimi, hoca/öğrenci ve arkadaşlık istekleri, mesajlar', importance: Importance.high));
+      await _android?.createNotificationChannel(const AndroidNotificationChannel('hafiz_duyuru', 'Duyurular',
+          description: 'Hafız Kardeşim yöneticisinin herkese gönderdiği genel mesajlar', importance: Importance.high));
       final acilis = await _plugin.getNotificationAppLaunchDetails();
       if (acilis?.didNotificationLaunchApp == true) PushService.ac(acilis!.notificationResponse?.payload);
       await _installIosSounds();

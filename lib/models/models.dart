@@ -7,8 +7,18 @@ import 'constants.dart';
 DateTime? _ts(dynamic v) => v is Timestamp ? v.toDate() : null;
 int _int(dynamic v) => v is num ? v.toInt() : 0;
 
+/// Üyenin ad değişikliği: eski ad, yeni ad, ne zaman (yöneticiye üye bilgilerinde gösterilir).
+class NameChange {
+  const NameChange(this.from, this.to, this.at);
+  final String from, to;
+  final DateTime? at;
+}
+
 class AppUser {
-  AppUser({required this.id, required this.name, required this.gender, this.totalJuzRead = 0, this.hatimsJoined = 0, this.monthReads = const {}, this.monthLast = const {}, this.blocked = false, this.createdAt, this.duaRead = const {}, this.friendRequestsOpen = true, this.hafizRol = ''});
+  AppUser({required this.id, required this.name, required this.gender, this.totalJuzRead = 0, this.hatimsJoined = 0, this.monthReads = const {}, this.monthLast = const {}, this.blocked = false, this.createdAt, this.duaRead = const {}, this.friendRequestsOpen = true, this.hafizRol = '', this.nameHistory = const []});
+
+  /// Ad değişiklikleri (eskiden yeniye).
+  final List<NameChange> nameHistory;
   final String id;
   final String name;
   final String gender;
@@ -55,6 +65,10 @@ class AppUser {
       createdAt: _ts(m['createdAt']),
       friendRequestsOpen: m['friendRequestsOpen'] != false,
       hafizRol: (m['hafizRol'] ?? '') is String ? (m['hafizRol'] ?? '') as String : '',
+      nameHistory: [
+        for (final e in (m['nameHistory'] is List ? m['nameHistory'] as List : const []))
+          if (e is Map) NameChange('${e['from'] ?? ''}', '${e['to'] ?? ''}', _ts(e['at'])),
+      ]..sort((a, b) => (a.at ?? DateTime(2000)).compareTo(b.at ?? DateTime(2000))),
     );
   }
 }

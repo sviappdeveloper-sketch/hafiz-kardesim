@@ -100,6 +100,10 @@ class _AdminMembersState extends State<AdminMembers> {
                         Flexible(child: Text(u.name.isEmpty ? lt('(adsız)') : u.name, overflow: TextOverflow.ellipsis, style: AppText.body(15, weight: FontWeight.w700))),
                         if (isNew(u)) ...[const SizedBox(width: 8), StatusPill(lt('Yeni'), color: AppColors.done)],
                         if (u.blocked) ...[const SizedBox(width: 8), StatusPill(lt('Engelli'), color: AppColors.danger)],
+                        if (u.nameHistory.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          StatusPill(lt('Adı değişti ({0})', [u.nameHistory.length]), color: AppColors.gold),
+                        ],
                       ]),
                       const SizedBox(height: 2),
                       Text(
@@ -122,8 +126,12 @@ class _AdminMembersState extends State<AdminMembers> {
   Future<void> _resetMany(BuildContext context, List<AppUser> list) async {
     final ok = await confirmStatsReset(context, lt('{0} üyenin', [list.length]));
     if (ok != true || !context.mounted) return;
-    await runGuarded(context, () => AdminService.resetReadingStatsMany(list.map((u) => u.id)),
-        success: lt('{0} üyenin okuma istatistikleri sıfırlandı.', [list.length]));
+    var cleared = 0;
+    await runGuarded(context, () async => cleared = await AdminService.resetReadingStatsMany(list.map((u) => u.id)));
+    if (context.mounted) {
+      showSnack(context, lt('{0} üyenin okuma istatistikleri sıfırlandı.', [list.length]) +
+          (cleared > 0 ? ' ${lt('Gruplarda {0} cüzün okundu işareti kaldırıldı.', [cleared])}' : ''));
+    }
   }
 
   void _showMember(BuildContext context, AppUser u) {
@@ -208,8 +216,12 @@ class _MemberSheetState extends State<_MemberSheet> {
     final ok = await confirmStatsReset(context, lt('{0} adlı üyenin', [u.name.isEmpty ? lt('(adsız)') : u.name]));
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
-    final done = await runGuarded(widget.parentContext, () => AdminService.resetReadingStats(u.id),
-        success: lt('{0} adlı üyenin okuma istatistikleri sıfırlandı.', [u.name]));
+    var cleared = 0;
+    final done = await runGuarded(widget.parentContext, () async => cleared = await AdminService.resetReadingStats(u.id));
+    if (done && widget.parentContext.mounted) {
+      showSnack(widget.parentContext, lt('{0} adlı üyenin okuma istatistikleri sıfırlandı.', [u.name]) +
+          (cleared > 0 ? ' ${lt('Gruplarda {0} cüzün okundu işareti kaldırıldı.', [cleared])}' : ''));
+    }
     if (!mounted) return;
     setState(() => _busy = false);
     if (done) Navigator.pop(context);
@@ -266,6 +278,21 @@ class _MemberSheetState extends State<_MemberSheet> {
           line(Icons.person_outline, Gender.label(u.gender)),
           line(Icons.event_outlined, u.createdAt == null ? lt('Kayıt tarihi bilinmiyor') : lt('Kayıt: {0}', [formatDateTime(u.createdAt!)])),
           line(Icons.menu_book_outlined, lt('Toplam {0} cüz okudu', [u.totalJuzRead])),
+          // Ad değişiklikleri: kaç kez, eski ve yeni ad, ne zaman.
+          if (u.nameHistory.isEmpty)
+            line(Icons.badge_outlined, lt('Ad değişikliği kaydı yok'))
+          else ...[
+            line(Icons.badge_outlined, lt('Adını {0} kez değiştirdi', [u.nameHistory.length])),
+            for (final c in u.nameHistory.reversed)
+              Padding(
+                padding: const EdgeInsets.only(left: 30, bottom: 6),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${c.from}  →  ${c.to}', style: AppText.body(13.5, weight: FontWeight.w600)),
+                  Text(c.at == null ? lt('Tarih bilinmiyor') : formatDateTime(c.at!),
+                      style: AppText.body(12, color: AppColors.muted)),
+                ]),
+              ),
+          ],
           line(Icons.groups_outlined, _groups == null ? lt('Gruplar yükleniyor…') : lt('{0} gruba üye', [_groups])),
           const SizedBox(height: 14),
           if ((_email ?? '').isNotEmpty) ...[
@@ -398,7 +425,7 @@ Future<bool?> confirmStatsReset(BuildContext context, String who) => showDialog<
       builder: (ctx) => AlertDialog(
         title: Text(lt('İstatistikleri sıfırla'), style: AppText.display(24)),
         content: Text(
-          lt('{0} toplam ve aylık okunan cüz sayıları 0 olacak; "Ayın En Çok Okuyanları" listesinden (geçmiş aylar dahil) çıkacak. Hesap, gruplar ve gruplardaki cüz kayıtları silinmez. Bu işlem geri alınamaz.', [who]),
+          lt('{0} toplam ve aylık okunan cüz sayıları 0 olacak; "Ayın En Çok Okuyanları" listesinden (geçmiş aylar dahil) çıkacak. Devam eden hatim gruplarında okuduğu cüzlerin "okundu" işareti de kalkar ve o cüzler yeniden boş olur. Hesap ve gruplar silinmez. Bu işlem geri alınamaz.', [who]),
           style: AppText.body(14),
         ),
         actions: [

@@ -585,5 +585,25 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
       allow delete: if isAdmin();
     }
+
+    // Hafız Kardeşim yöneticisinden genel mesajlar (Hafız Kardeşim › Yönetim › Duyuru). Hatim'inkinden ayrı.
+    // Herkes okur; yalnız yönetici yazar. "by" yazanın kendisi olmalı (bildirim sunucusu bunu denetler).
+    match /hafizDuyurular/{id} {
+      allow read: if signedIn();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['text', 'at', 'by', 'hedef'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000
+        && request.resource.data.at == request.time
+        && request.resource.data.by == me()
+        && request.resource.data.get('hedef', '') is string
+        && request.resource.data.get('hedef', '').size() <= 300;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hedef'])
+        && request.resource.data.get('hedef', '') is string
+        && request.resource.data.get('hedef', '').size() <= 300;
+      allow delete: if isAdmin();
+    }
   }
 }

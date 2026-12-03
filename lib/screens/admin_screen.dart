@@ -10,19 +10,24 @@ import '../services/support_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/ornaments.dart';
+import 'admin_hafiz.dart';
 import 'admin_members.dart';
 import 'support_screen.dart';
 import '../l10n/l10n.dart';
 
 /// Yalnızca yönetici hesabında görünür: üyeler, gruplar, mesajlar, reklam talepleri, katkı sunanlar, ayarlar.
 class AdminScreen extends StatelessWidget {
-  const AdminScreen({super.key, required this.me});
+  const AdminScreen({super.key, required this.me, this.baslangic = ''});
   final AppUser me;
+
+  /// Açılınca gösterilecek sekme: 'anaekran' ya da 'duyuru' (boşsa ilk sekme).
+  final String baslangic;
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 7,
+      length: 9,
+      initialIndex: baslangic == 'anaekran' ? 6 : baslangic == 'duyuru' ? 8 : 0,
       child: Scaffold(
         appBar: AppBar(
           title: Text(lt('Yönetim')),
@@ -32,8 +37,11 @@ class AdminScreen extends StatelessWidget {
             Tab(text: lt('Gruplar')),
             Tab(text: lt('Mesajlar')),
             Tab(text: lt('İşbirliği talepleri')),
-            Tab(text: lt('Katkı sunanlar')),
+            Tab(text: lt('Etkinlik ve Duyurular')),
+            Tab(text: lt('Ana ekran')),
             Tab(text: lt('Ayarlar')),
+            // Duyuru en sağda (Hatim Kardeşim'deki gibi).
+            const Tab(text: 'Duyuru'),
           ]),
         ),
         body: PatternBackground(
@@ -47,7 +55,9 @@ class AdminScreen extends StatelessWidget {
                 const _Threads(),
                 const _AdRequests(),
                 const _SponsorsAdmin(),
+                const AdminAnaEkran(),
                 const _Settings(),
+                const AdminDuyuru(),
               ]),
             ),
           ]),
@@ -335,7 +345,7 @@ class _AdRequestDetail extends StatelessWidget {
                         }
                         if (!context.mounted) return;
                         await runGuarded(context, () => SupportService.publishFromRequest(r, days: days),
-                            success: lt('{0} katkı sunanlar listesinde yayınlandı.', [r.company]));
+                            success: lt('{0} Etkinlik ve Duyurular bölümünde yayınlandı.', [r.company]));
                       },
                       icon: const Icon(Icons.publish, size: 18),
                       label: Text(lt('Onayla ve yayınla')),

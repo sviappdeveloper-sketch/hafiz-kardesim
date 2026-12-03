@@ -85,7 +85,21 @@ class AuthService {
     }
   }
 
-  static Future<void> updateName(String uid, String name) => users.doc(uid).update({'name': name.trim()});
+  /// Ad değişince eski ad, yeni ad ve tarih de kaydedilir (yönetici üye bilgilerinde görür).
+  static Future<void> updateName(String uid, String name) async {
+    final n = name.trim();
+    final doc = await users.doc(uid).get();
+    final old = ((doc.data() ?? const {})['name'] ?? '') as String;
+    if (old.trim() == n) return;
+    await users.doc(uid).update({
+      'name': n,
+      'nameChangedAt': FieldValue.serverTimestamp(),
+      if (old.trim().isNotEmpty)
+        'nameHistory': FieldValue.arrayUnion([
+          {'from': old.trim(), 'to': n, 'at': Timestamp.now()}
+        ]),
+    });
+  }
 
   /// Hafız / Talebe bilgisi (profilden her zaman değiştirilebilir).
   static Future<void> setHafizRol(String uid, String rol) => users.doc(uid).update({'hafizRol': rol});

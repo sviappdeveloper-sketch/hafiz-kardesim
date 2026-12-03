@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../screens/hafiz/canli.dart';
+import '../screens/hafiz/duyuru.dart';
+import 'hafiz_duyuru_service.dart';
 import 'notification_service.dart';
 
 /// Uygulamanın gezgini: bildirime dokununca ilgili ekranı açmak için.
@@ -70,6 +72,12 @@ class PushService {
       }
       final t = await fm.getToken();
       if (t != null) await _kaydet(t);
+      // Yöneticinin herkese gönderdiği Hafız Kardeşim duyuruları (Hatim Kardeşim'inkinden ayrı konu).
+      try {
+        await fm.subscribeToTopic(HafizDuyuruService.konu);
+      } catch (e) {
+        debugPrint('Duyuru aboneliği: $e');
+      }
       _yenilenme ??= fm.onTokenRefresh.listen(_kaydet);
     } catch (e) {
       debugPrint('Anlık bildirim başlatılamadı: $e');
@@ -124,6 +132,12 @@ class PushService {
     } catch (_) {}
   }
 
+  /// Bildirim sunucusunun adresi (kurulmadıysa null).
+  static Future<String?> sunucuAdresi() async {
+    await (_durum = _sunucuDurumu());
+    return _url;
+  }
+
   /// Karşı tarafın telefonuna bildirim gitsin: [tur] canli, canliCevap, bag, odev, teslim, arkadas;
   /// [id] ilgili belge. Arka planda gönderilir; hata olursa sessizce geçilir (uygulama akışı beklemez).
   static void haber(String tur, String id) {
@@ -174,6 +188,14 @@ class PushService {
     final i = yuk.indexOf(':');
     final tur = i < 0 ? yuk : yuk.substring(0, i);
     final id = i < 0 ? '' : yuk.substring(i + 1);
+    if (tur == 'duyuru' && id.isNotEmpty) {
+      Future<void>.delayed(const Duration(milliseconds: 600), () async {
+        final d = await HafizDuyuruService.tek(id);
+        if (d == null) return;
+        navKey.currentState?.push(MaterialPageRoute(builder: (_) => DuyuruEkrani(duyuru: d, me: me)));
+      });
+      return;
+    }
     if (tur == 'canli' && id.isNotEmpty) {
       // Ana ekran kurulduktan sonra açılsın.
       Future<void>.delayed(const Duration(milliseconds: 600), () {

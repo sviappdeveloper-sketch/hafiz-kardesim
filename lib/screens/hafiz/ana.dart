@@ -15,6 +15,9 @@ import '../../hafiz/yedek.dart';
 import '../../l10n/l10n.dart';
 import '../../models/models.dart';
 import '../../services/auth_service.dart';
+import '../../services/hafiz_duyuru_service.dart';
+import '../../services/hafiz_duzen_service.dart';
+import '../../services/settings_service.dart';
 import '../../services/social_service.dart';
 import '../../services/support_service.dart';
 import '../../theme/app_theme.dart';
@@ -34,6 +37,7 @@ import '../support_screen.dart';
 import 'bul.dart';
 import 'canli.dart';
 import 'dinle.dart';
+import 'duyuru.dart';
 import 'hoca.dart';
 import 'ilerleme.dart';
 import 'oku.dart';
@@ -57,6 +61,10 @@ class _HafizAnaState extends State<HafizAna> {
   @override
   void initState() {
     super.initState();
+    HafizDuzenService.baslat();
+    HafizGit.sekmeAc = (i) {
+      if (mounted) setState(() => _tab = i);
+    };
     _yukle();
   }
 
@@ -78,10 +86,36 @@ class _HafizAnaState extends State<HafizAna> {
       adim = 'çalışma geçmişi';
       await Kayit.i.ac(widget.me.id).timeout(const Duration(seconds: 25));
       if (mounted) setState(() => _hazir = true);
+      unawaited(_geriYukleSor());
     } catch (e) {
       debugPrint('HafizAna açılış ($adim): $e');
       if (mounted) setState(() => _yukHata = '$adim yüklenemedi: ${e is TimeoutException ? 'zaman aşımı' : e}');
     }
+  }
+
+  /// Üye bu telefonda ilk kez açtığında ve telefonda ders geçmişi yoksa bir kez sorulur:
+  /// Google Drive'daki yedeği geri yüklemek ister mi? Sonra yalnızca Daha fazla › Ayarlar › Yedekleme'de.
+  Future<void> _geriYukleSor() async {
+    final anahtar = 'hfGeriYukleSoruldu_${widget.me.id}';
+    final p = SettingsService.prefs;
+    if (p.getBool(anahtar) == true) return;
+    await p.setBool(anahtar, true);
+    if (widget.me.isGuest || !Kayit.i.bos || !DriveYedek.destek) return;
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted) return;
+    final evet = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Ders geçmişin başka telefonda mı kaldı?'),
+        content: const Text('Daha önce Google Drive\'a yedeklediysen aynı Google hesabıyla bu telefona geri yükleyebilirsin.\n\n'
+            'Bu soru bir kez sorulur. Sonra istersen Daha fazla › Ayarlar › Yedekleme\'den geri yükleyebilirsin.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Hayır, yeni başlıyorum')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Geri yükle')),
+        ],
+      ),
+    );
+    if (evet == true && mounted) _ac(const YedekEkrani());
   }
 
   void _ac(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
@@ -242,200 +276,397 @@ class _AnaSekme extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Kayit.i,
-      builder: (context, _) {
-        final k = Kayit.i;
-        final hedef = Kayit.hedef;
-        final bugun = k.bugunAyet;
-        final tekrar = k.tekrarListesi;
-        final son = k.gecmis.where((o) => o.tur == 'ses' || o.tur == 'kardes').firstOrNull;
-        final odevler = baglar.where((b) => b.durum == 'kabul' && b.ogrenci == me.id && b.odev != null).toList();
-        final tiles = <(IconData, String, String, VoidCallback)>[
-          (Icons.mic_rounded, 'Ezber Oku', 'Uygulama dinler', () => ezber('ses')),
-          (Icons.handshake_outlined, 'Kardeşime Dinlet', 'Yanındaki işaretler', () => ezber('kardes')),
-          (Icons.record_voice_over_outlined, 'Hocama Dinlet', 'Uzaktan, canlı', () => _hocama(context)),
-          (Icons.headphones_rounded, 'Dinle & Tekrarla', 'Ayet ayet', () => ac(SecEkrani(
-                baslik: 'Dinle & Tekrarla',
-                gizlemeSor: false,
-                dugme: 'Dinlemeye başla',
-                onSec: (c, l) => Navigator.push(c, MaterialPageRoute(builder: (_) => DinleEkrani(ayetler: l))),
-              ))),
-          (Icons.manage_search_rounded, 'Sesle Bul', 'Oku, ayeti bulsun', () => ac(const BulEkrani())),
-          (Icons.menu_book_rounded, 'Hata Defteri', '${k.hatalar.length} kayıt', () => ac(const HatalarEkrani())),
-          (Icons.insights_rounded, 'İlerlemem', 'Seri, cüz haritası', () => ac(const IlerlemeEkrani())),
-          (Icons.history_rounded, 'Ders Geçmişim', '${k.gecmis.length} ders', () => ac(const GecmisEkrani())),
-        ];
-        return PatternBackground(
-          child: SafeArea(
-            bottom: false,
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-              Row(children: [
-                const AppLogo(size: 44, glow: .4),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Esselâmü aleyküm,', style: AppText.body(13, color: AppColors.muted)),
-                    Text(me.firstName, overflow: TextOverflow.ellipsis, style: AppText.display(26)),
-                    if (me.hafizRol.isNotEmpty)
-                      HafizRolEtiketi(rol: me.hafizRol)
-                    else if (!me.isGuest)
-                      GestureDetector(
-                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(me: me))),
-                        child: Text('Hafız mısın, talebe mi? Seç ›', style: AppText.body(12.5, color: AppColors.gold)),
-                      ),
-                    Text(formatToday(DateTime.now()), style: AppText.body(12, color: AppColors.gold)),
-                  ]),
-                ),
-              ]),
-              const SizedBox(height: 12),
-              CanliDavetler(me: me),
-              if (bagIstek > 0)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: OrnateCard(
-                    highlight: true,
-                    onTap: () => sekme(1),
-                    padding: const EdgeInsets.all(14),
-                    child: Row(children: [
-                      Icon(Icons.how_to_reg_outlined, color: AppColors.goldLight),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text('$bagIstek yeni hoca/öğrenci isteği var', style: AppText.body(15, weight: FontWeight.w700))),
-                      Icon(Icons.chevron_right, color: AppColors.muted),
-                    ]),
-                  ),
-                ),
-              OrnateCard(
-                padding: const EdgeInsets.all(14),
-                child: Row(children: [
-                  SizedBox(
-                    width: 84,
-                    height: 84,
-                    child: CustomPaint(
-                      painter: _Halka(math.min(1, bugun / hedef)),
-                      child: Center(
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Text('$bugun', style: AppText.number(22)),
-                          Text('/ $hedef ayet', style: AppText.body(10.5, color: AppColors.muted, height: 1)),
-                        ]),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SayiKutu('🔥 ${k.seri}', 'gün seri'),
-                  const SizedBox(width: 6),
-                  SayiKutu('${k.ezberSayisi}', 'ezber ayet'),
-                  const SizedBox(width: 6),
-                  SayiKutu('${tekrar.length}', 'tekrar'),
-                ]),
-              ),
-              const SizedBox(height: 10),
-              // Hafızlık Programı (sabak – sabki – manzil).
-              Builder(builder: (_) {
-                if (!Program.kurulu) {
-                  return _genis(Icons.event_note_rounded, 'Hafızlık Programı oluştur', 'Sabak · Sabki · Manzil — günlük ders planı',
-                      () => ac(const ProgramEkrani()));
-                }
-                final g = Program.bugun();
-                final ilk = g.hepsi.where((p) => !g.ok.contains(p.id)).firstOrNull;
-                return _genis(
-                    Icons.event_note_rounded,
-                    'Hafızlık Programı · bugün ${g.tamamSayisi}/${g.hepsi.length}',
-                    g.hepsiBitti
-                        ? 'Bugünün dersleri bitti ✓'
-                        : ilk == null
-                            ? '%${(Program.oran * 100).round()} tamam'
-                            : '${ilk.id.startsWith('s') ? 'Sabak' : ilk.id.startsWith('k') ? 'Sabki' : 'Manzil'}: ${ilk.etiket}',
-                    () => ac(const ProgramEkrani()),
-                    vurgu: !g.hepsiBitti);
-              }),
-              const SizedBox(height: 10),
-              if (tekrar.isNotEmpty) ...[
-                _genis(Icons.replay_circle_filled_outlined, 'Bugünün tekrarı · ${tekrar.length} ayet', Kuran.etiketListe(tekrar),
-                    () => ac(OkuEkrani(ayetler: tekrar.take(60).toList(), mod: 'ses')), vurgu: true),
-                const SizedBox(height: 10),
-              ],
-              for (final b in odevler) ...[
-                _genis(Icons.assignment_outlined, 'Ödev · ${b.karsiAd(me.id)}', '${b.odev!['etiket'] ?? ''}', () => sekme(1)),
-                const SizedBox(height: 10),
-              ],
-              // Hoca: öğrencisi ödevini bitirdi, okuma sesi dinlenmeyi bekliyor.
-              if (!me.isGuest)
-                StreamBuilder<List<Teslim>>(
-                  stream: OdevSes.yeniTeslimler(me.id),
-                  builder: (context, s) => Column(children: [
-                    for (final t in s.data ?? const <Teslim>[]) ...[
-                      _genis(Icons.task_alt, '📥 ${baglar.where((b) => b.id == t.id).firstOrNull?.karsiAd(me.id) ?? 'Öğrencin'} ödevini bitirdi',
-                          '${t.etiket} · %${t.puan} · okuma sesini dinle', () => sekme(1), vurgu: true),
-                      const SizedBox(height: 10),
-                    ],
-                  ]),
-                ),
-              if (son != null) ...[
-                _genis(Icons.play_arrow_rounded, 'Devam et', '${son.etiket} · ${son.turAdi}',
-                    () => ac(OkuEkrani(ayetler: son.ayetler, mod: son.tur == 'kardes' ? 'kardes' : 'ses'))),
-                const SizedBox(height: 10),
-              ],
-              if (k.bos && DriveYedek.destek) ...[
-                const _GeriYukleKarti(),
-                const SizedBox(height: 10),
-              ],
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 1.75,
-                children: [
-                  for (var i = 0; i < tiles.length; i++)
-                    Material(
-                      color: i < 3 ? AppColors.gold.withValues(alpha: .14) : AppColors.inkDeep.withValues(alpha: .45),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(color: AppColors.gold.withValues(alpha: i < 3 ? .6 : .35)),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: tiles[i].$4,
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                            Icon(tiles[i].$1, color: AppColors.goldLight, size: 26),
-                            const SizedBox(height: 6),
-                            Text(tiles[i].$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(15, weight: FontWeight.w700, height: 1.1)),
-                            Text(tiles[i].$3, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(12, color: AppColors.muted)),
-                          ]),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const PrayerCard(),
-            ]),
-          ),
-        );
-      },
+    return ValueListenableBuilder<HafizDuzen>(
+      valueListenable: HafizDuzenService.duzen,
+      builder: (context, duzen, _) => ListenableBuilder(
+        listenable: Kayit.i,
+        builder: (context, _) => _sayfa(context, duzen),
+      ),
     );
   }
 
-  Widget _genis(IconData ic, String t, String alt, VoidCallback f, {bool vurgu = false}) => OrnateCard(
-        highlight: vurgu,
-        onTap: f,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(children: [
-          Icon(ic, color: AppColors.goldLight, size: 28),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(t, style: AppText.body(15, weight: FontWeight.w700)),
-              Text(alt, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(12.5, color: AppColors.muted)),
+  /// Menü düğmeleri: kimlik → (simge, varsayılan ad, alt yazı, iş).
+  Map<String, (IconData, String, String, VoidCallback)> _dugmeler(BuildContext context) {
+    final k = Kayit.i;
+    return {
+      'ezber': (Icons.mic_rounded, 'Ezber Oku', 'Uygulama dinler', () => ezber('ses')),
+      'kardes': (Icons.handshake_outlined, 'Kardeşime Dinlet', 'Yanındaki işaretler', () => ezber('kardes')),
+      'hocama': (Icons.record_voice_over_outlined, 'Hocama Dinlet', 'Uzaktan, canlı', () => _hocama(context)),
+      'dinle': (Icons.headphones_rounded, 'Dinle & Tekrarla', 'Ayet ayet', () => ac(SecEkrani(
+            baslik: 'Dinle & Tekrarla',
+            gizlemeSor: false,
+            dugme: 'Dinlemeye başla',
+            onSec: (c, l) => Navigator.push(c, MaterialPageRoute(builder: (_) => DinleEkrani(ayetler: l))),
+          ))),
+      'bul': (Icons.manage_search_rounded, 'Sesle Bul', 'Oku, ayeti bulsun', () => ac(const BulEkrani())),
+      'hata': (Icons.menu_book_rounded, 'Hata Defteri', '${k.hatalar.length} kayıt', () => ac(const HatalarEkrani())),
+      'ilerleme': (Icons.insights_rounded, 'İlerlemem', 'Seri, cüz haritası', () => ac(const IlerlemeEkrani())),
+      'gecmis': (Icons.history_rounded, 'Ders Geçmişim', '${k.gecmis.length} ders', () => ac(const GecmisEkrani())),
+    };
+  }
+
+  /// Ana sayfa sabittir (aşağı yukarı kaymaz): bölümler yukarıdan aşağı dizilir, menü kalan
+  /// yeri doldurur. Gündem kartları tek şeritte yana kaydırılır. Çok küçük ekranda (sığmazsa)
+  /// sayfa kaydırılabilir olur ki hiçbir düğme kaybolmasın.
+  Widget _sayfa(BuildContext context, HafizDuzen duzen) {
+    final k = Kayit.i;
+    final hedef = Kayit.hedef;
+    final bugun = k.bugunAyet;
+    final tekrar = k.tekrarListesi;
+    final dugmeler = _dugmeler(context);
+    final menu = [for (final id in duzen.gorunenMenu) if (dugmeler[id] != null) (id, dugmeler[id]!)];
+    final bolumler = duzen.gorunenBolumler;
+
+    final baslik = Row(children: [
+      const AppLogo(size: 40, glow: .4),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            Flexible(child: Text(me.firstName, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.display(22))),
+            if (me.hafizRol.isNotEmpty) ...[const SizedBox(width: 8), HafizRolEtiketi(rol: me.hafizRol)],
+          ]),
+          if (me.hafizRol.isEmpty && !me.isGuest)
+            GestureDetector(
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen(me: me))),
+              child: Text('Hafız mısın, talebe mi? Seç ›', style: AppText.body(12, color: AppColors.gold)),
+            )
+          else
+            Text('Esselâmü aleyküm · ${formatToday(DateTime.now())}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(12, color: AppColors.muted)),
+        ]),
+      ),
+      if (AuthService.isAdmin)
+        IconButton(
+          tooltip: 'Ana sayfayı düzenle (yönetici)',
+          icon: Icon(Icons.edit_note_rounded, color: AppColors.goldLight),
+          onPressed: () => ac(AdminScreen(me: me, baslangic: 'anaekran')),
+        ),
+    ]);
+
+    final ozet = OrnateCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(children: [
+        SizedBox(
+          width: 68,
+          height: 68,
+          child: CustomPaint(
+            painter: _Halka(math.min(1, bugun / hedef)),
+            child: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('$bugun', style: AppText.number(19)),
+                Text('/ $hedef ayet', style: AppText.body(9.5, color: AppColors.muted, height: 1)),
+              ]),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SayiKutu('🔥 ${k.seri}', 'gün seri'),
+        const SizedBox(width: 6),
+        SayiKutu('${k.ezberSayisi}', 'ezber ayet'),
+        const SizedBox(width: 6),
+        SayiKutu('${tekrar.length}', 'tekrar'),
+      ]),
+    );
+
+    final gundem = _Gundem(me: me, baglar: baglar, bagIstek: bagIstek, ac: ac, sekme: sekme, duzen: duzen);
+
+    Widget izgara(double? yukseklik) => LayoutBuilder(builder: (context, c) {
+          final satir = (menu.length / 2).ceil().clamp(1, 99);
+          const ara = 8.0;
+          final h = yukseklik ?? c.maxHeight;
+          final kutu = ((h - ara * (satir - 1)) / satir).clamp(44.0, 86.0);
+          final w = (c.maxWidth - ara) / 2;
+          return GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            mainAxisSpacing: ara,
+            crossAxisSpacing: ara,
+            childAspectRatio: w / kutu,
+            children: [
+              for (var i = 0; i < menu.length; i++) _dugme(menu[i].$2, duzen.ad(menu[i].$1, menu[i].$2.$2), vurgu: i < 3, buyuk: kutu >= 64),
+            ],
+          );
+        });
+
+    return PatternBackground(
+      child: SafeArea(
+        bottom: false,
+        child: LayoutBuilder(builder: (context, c) {
+          // Sığması için gereken en az yükseklik (yaklaşık).
+          final satir = (menu.length / 2).ceil();
+          final enAz = 60 +
+              (bolumler.contains('ozet') ? 98 : 0) +
+              (bolumler.contains('gundem') ? 94 : 0) +
+              (bolumler.contains('ezan') ? 150 : 0) +
+              (bolumler.contains('menu') ? satir * 52 : 0) +
+              40;
+          final sabit = c.maxHeight >= enAz;
+          final cocuklar = <Widget>[baslik, const SizedBox(height: 10)];
+          var menuVar = false;
+          for (final b in bolumler) {
+            switch (b) {
+              case 'ozet':
+                cocuklar.addAll([ozet, const SizedBox(height: 10)]);
+              case 'gundem':
+                cocuklar.add(gundem);
+              case 'menu':
+                menuVar = true;
+                cocuklar.addAll([
+                  if (sabit) Expanded(child: izgara(null)) else izgara(satir * 64.0),
+                  const SizedBox(height: 10),
+                ]);
+              case 'ezan':
+                cocuklar.addAll([const PrayerCard(), const SizedBox(height: 10)]);
+            }
+          }
+          if (sabit && !menuVar) cocuklar.add(const Spacer());
+          if (sabit) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cocuklar),
+            );
+          }
+          return ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 16), children: cocuklar);
+        }),
+      ),
+    );
+  }
+
+  Widget _dugme((IconData, String, String, VoidCallback) d, String ad, {required bool vurgu, required bool buyuk}) => Material(
+        color: vurgu ? AppColors.gold.withValues(alpha: .14) : AppColors.inkDeep.withValues(alpha: .45),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.gold.withValues(alpha: vurgu ? .6 : .35)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: d.$4,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(children: [
+              Icon(d.$1, color: AppColors.goldLight, size: buyuk ? 28 : 24),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(buyuk ? 15 : 14, weight: FontWeight.w700, height: 1.15)),
+                  if (buyuk)
+                    Text(d.$3, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(11.5, color: AppColors.muted, height: 1.2)),
+                ]),
+              ),
             ]),
           ),
-          Icon(Icons.chevron_right, color: AppColors.muted),
+        ),
+      );
+}
+
+/// Gündem şeridi: o an yapılacak bir şey olan kartlar (canlı ders daveti, duyuru, istekler, ödev,
+/// Hafızlık Programı, tekrar, devam, etkinlikler). Yana kaydırılır; ana sayfa yukarı aşağı oynamaz.
+class _Gundem extends StatefulWidget {
+  const _Gundem({required this.me, required this.baglar, required this.bagIstek, required this.ac, required this.sekme, required this.duzen});
+  final AppUser me;
+  final List<Bag> baglar;
+  final int bagIstek;
+  final void Function(Widget) ac;
+  final ValueChanged<int> sekme;
+  final HafizDuzen duzen;
+  @override
+  State<_Gundem> createState() => _GundemState();
+}
+
+class _GundemState extends State<_Gundem> {
+  late final Stream<List<Canli>> _canli = widget.me.isGuest ? const Stream.empty() : HocaService.canlilarim(widget.me.id);
+  late final Stream<List<Teslim>> _teslim = widget.me.isGuest ? const Stream.empty() : OdevSes.yeniTeslimler(widget.me.id);
+  late final Stream<HafizDuyuru?> _duyuru = HafizDuyuruService.gorulmemis();
+  late final Stream<List<Sponsor>> _etkinlik = SupportService.activeSponsors();
+  final _sayfa = PageController();
+  final _kapali = <String>{};
+  int _i = 0;
+
+  @override
+  void dispose() {
+    _sayfa.dispose();
+    super.dispose();
+  }
+
+  AppUser get me => widget.me;
+
+  String _canliBaslik(Canli c) {
+    final karsi = c.hoca == me.id ? c.ogrenci : c.hoca;
+    final ad = c.ad(karsi);
+    if (c.durum == 'aktif') return '🔴 $ad ile canlı ders sürüyor';
+    if (c.baslatan == me.id) return '⏳ $ad\'ın katılması bekleniyor';
+    return c.hoca == me.id ? '🎙️ $ad sana ezber dinletmek istiyor' : '🎙️ Hocan $ad seni dinlemek istiyor';
+  }
+
+  Widget _kart(IconData ic, String t, String alt, VoidCallback? f, {bool vurgu = false, Widget? sag}) => OrnateCard(
+        highlight: vurgu,
+        onTap: f,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(children: [
+          Icon(ic, color: AppColors.goldLight, size: 26),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(14.5, weight: FontWeight.w700, height: 1.2)),
+              Text(alt, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(12.5, color: AppColors.muted, height: 1.25)),
+            ]),
+          ),
+          sag ?? Icon(Icons.chevron_right, color: AppColors.muted),
         ]),
       );
+
+  List<Widget> _kartlar(List<Canli> canlilar, List<Teslim> teslimler, HafizDuyuru? duyuru, List<Sponsor> etkinlikler) {
+    final k = Kayit.i;
+    final out = <Widget>[];
+    for (final id in widget.duzen.gorunenGundem) {
+      switch (id) {
+        case 'davet':
+          for (final c in canlilar) {
+            final davet = c.durum == 'davet' && c.baslatan != me.id;
+            out.add(_kart(
+              Icons.podcasts_rounded,
+              _canliBaslik(c),
+              Kuran.hazir ? Kuran.etiketListe(c.ayetler) : '',
+              () => widget.ac(CanliEkrani(id: c.id, me: me)),
+              vurgu: true,
+              sag: davet
+                  ? Row(mainAxisSize: MainAxisSize.min, children: [
+                      FilledButton(
+                        style: FilledButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
+                        onPressed: () async {
+                          final ok = await runGuarded(context, () => HocaService.katil(c.id));
+                          if (ok) widget.ac(CanliEkrani(id: c.id, me: me));
+                        },
+                        child: const Text('Katıl'),
+                      ),
+                      IconButton(
+                        tooltip: 'Şimdi değil',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(Icons.close, color: AppColors.muted),
+                        onPressed: () => runGuarded(context, () => HocaService.reddet(c.id)),
+                      ),
+                    ])
+                  : null,
+            ));
+          }
+        case 'duyuru':
+          if (duyuru != null && !_kapali.contains('d${duyuru.id}')) {
+            out.add(_kart(Icons.campaign_outlined, HafizDuyuruService.baslik, duyuru.metin.replaceAll('\n', ' '), () async {
+              setState(() => _kapali.add('d${duyuru.id}'));
+              await HafizDuyuruService.gorulduYap(duyuru.id);
+              widget.ac(DuyuruEkrani(duyuru: duyuru, me: me));
+            }, vurgu: true));
+          }
+        case 'istek':
+          if (widget.bagIstek > 0) {
+            out.add(_kart(Icons.how_to_reg_outlined, '${widget.bagIstek} yeni hoca/öğrenci isteği', 'Görmek için dokun',
+                () => widget.sekme(1), vurgu: true));
+          }
+        case 'teslim':
+          for (final t in teslimler) {
+            final ad = widget.baglar.where((b) => b.id == t.id).firstOrNull?.karsiAd(me.id) ?? 'Öğrencin';
+            out.add(_kart(Icons.task_alt, '📥 $ad ödevini bitirdi', '${t.etiket} · %${t.puan} · okuma sesini dinle',
+                () => widget.sekme(1), vurgu: true));
+          }
+        case 'odev':
+          for (final b in widget.baglar.where((b) => b.durum == 'kabul' && b.ogrenci == me.id && b.odev != null)) {
+            out.add(_kart(Icons.assignment_outlined, 'Ödev · ${b.karsiAd(me.id)}', '${b.odev!['etiket'] ?? ''}', () => widget.sekme(1)));
+          }
+        case 'program':
+          if (!Program.kurulu) {
+            out.add(_kart(Icons.event_note_rounded, 'Hafızlık Programı oluştur', 'Sabak · Sabki · Manzil — günlük ders planı',
+                () => widget.ac(const ProgramEkrani())));
+          } else {
+            final g = Program.bugun();
+            final ilk = g.hepsi.where((p) => !g.ok.contains(p.id)).firstOrNull;
+            out.add(_kart(
+                Icons.event_note_rounded,
+                'Hafızlık Programı · bugün ${g.tamamSayisi}/${g.hepsi.length}',
+                g.hepsiBitti
+                    ? 'Bugünün dersleri bitti ✓'
+                    : ilk == null
+                        ? '%${(Program.oran * 100).round()} tamam'
+                        : '${ilk.id.startsWith('s') ? 'Sabak' : ilk.id.startsWith('k') ? 'Sabki' : 'Manzil'}: ${ilk.etiket}',
+                () => widget.ac(const ProgramEkrani()),
+                vurgu: !g.hepsiBitti));
+          }
+        case 'tekrar':
+          final tekrar = k.tekrarListesi;
+          if (tekrar.isNotEmpty) {
+            out.add(_kart(Icons.replay_circle_filled_outlined, 'Bugünün tekrarı · ${tekrar.length} ayet', Kuran.etiketListe(tekrar),
+                () => widget.ac(OkuEkrani(ayetler: tekrar.take(60).toList(), mod: 'ses')), vurgu: true));
+          }
+        case 'devam':
+          final son = k.gecmis.where((o) => o.tur == 'ses' || o.tur == 'kardes').firstOrNull;
+          if (son != null) {
+            out.add(_kart(Icons.play_arrow_rounded, 'Devam et', '${son.etiket} · ${son.turAdi}',
+                () => widget.ac(OkuEkrani(ayetler: son.ayetler, mod: son.tur == 'kardes' ? 'kardes' : 'ses'))));
+          }
+        case 'etkinlik':
+          if (etkinlikler.isNotEmpty) {
+            out.add(_kart(Icons.celebration_outlined, widget.duzen.ad('etkinlik', 'Etkinlik ve Duyurular'),
+                etkinlikler.map((e) => e.name).take(3).join(' · '), () => widget.ac(const EtkinlikEkrani())));
+          }
+      }
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<Canli>>(
+      stream: _canli,
+      builder: (context, s1) => StreamBuilder<List<Teslim>>(
+        stream: _teslim,
+        builder: (context, s2) => StreamBuilder<HafizDuyuru?>(
+          stream: _duyuru,
+          builder: (context, s3) => StreamBuilder<List<Sponsor>>(
+            stream: _etkinlik,
+            builder: (context, s4) {
+              final l = _kartlar(s1.data ?? const [], s2.data ?? const [], s3.data, s4.data ?? const []);
+              if (l.isEmpty) return const SizedBox();
+              final i = _i.clamp(0, l.length - 1);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(children: [
+                  SizedBox(
+                    height: 68,
+                    child: PageView.builder(
+                      controller: _sayfa,
+                      itemCount: l.length,
+                      onPageChanged: (v) => setState(() => _i = v),
+                      itemBuilder: (_, j) => Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: l[j]),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 14,
+                    child: l.length < 2
+                        ? null
+                        : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            for (var j = 0; j < l.length; j++)
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                margin: const EdgeInsets.only(top: 6, left: 3, right: 3),
+                                width: j == i ? 16 : 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: j == i ? AppColors.gold : AppColors.inkLine,
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                          ]),
+                  ),
+                ]),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Halka extends CustomPainter {
@@ -459,52 +690,6 @@ class _Halka extends CustomPainter {
   bool shouldRepaint(_Halka o) => o.p != p;
 }
 
-/// Yeni telefonda / yeniden kurulumda Google Drive'daki yedeği geri yükleme.
-class _GeriYukleKarti extends StatefulWidget {
-  const _GeriYukleKarti();
-  @override
-  State<_GeriYukleKarti> createState() => _GeriYukleKartiState();
-}
-
-class _GeriYukleKartiState extends State<_GeriYukleKarti> {
-  bool _mesgul = false;
-  @override
-  Widget build(BuildContext context) {
-    return OrnateCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Ders geçmişin başka telefonda mı kaldı?', style: AppText.body(15, weight: FontWeight.w700)),
-        Text('Daha önce Google Drive\'a yedeklediysen aynı Google hesabıyla geri yükleyebilirsin.',
-            style: AppText.body(13, color: AppColors.muted)),
-        const SizedBox(height: 10),
-        GoldButton(
-          label: 'Drive\'dan geri yükle',
-          icon: Icons.cloud_download_outlined,
-          outlined: true,
-          busy: _mesgul,
-          onPressed: () async {
-            setState(() => _mesgul = true);
-            try {
-              final m = await DriveYedek.oku();
-              if (!context.mounted) return;
-              if (m == null) {
-                showSnack(context, 'Bu Google hesabında yedek bulunamadı.');
-              } else {
-                await Kayit.i.yedektenAl(m);
-                if (context.mounted) showSnack(context, 'Ders geçmişin geri yüklendi');
-              }
-            } catch (e) {
-              if (context.mounted) showSnack(context, errorText(e));
-            } finally {
-              if (mounted) setState(() => _mesgul = false);
-            }
-          },
-        ),
-      ]),
-    );
-  }
-}
-
 class _DahaSekme extends StatelessWidget {
   const _DahaSekme({required this.me, required this.ac, required this.destek});
   final AppUser me;
@@ -526,9 +711,9 @@ class _DahaSekme extends StatelessWidget {
     final gruplar = <(String, List<(IconData, String, VoidCallback, int)>)>[
       ('HESABIM', [
         if (!me.isGuest) (Icons.person_outline, 'Profilim', () => ac(ProfileScreen(me: me)), 0),
-        (Icons.cloud_outlined, 'Yedekleme', () => ac(const YedekEkrani()), 0),
       ]),
       ('AYARLAR', [
+        (Icons.cloud_outlined, 'Yedekleme ve geri yükleme (Google Drive)', () => ac(const YedekEkrani()), 0),
         (Icons.tune, 'Ezber ayarları (yazı tipi, gizleme)', () => ac(const HafizAyarEkrani()), 0),
         (Icons.settings_outlined, 'Uygulama ayarları (tema, dil, ezan)', () => ac(const SettingsScreen()), 0),
       ]),
