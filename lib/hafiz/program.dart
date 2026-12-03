@@ -95,7 +95,7 @@ class Program {
     final eski = Map<String, dynamic>.from(_p);
     _p
       ..clear()
-      ..addAll({'v': 1, 'yon': yon, 'sb': sb, 'sk': sk, 'mz': mz, 'mp': 0, 'bas': DateTime.now().millisecondsSinceEpoch, 'gun': {}});
+      ..addAll({'v': 1, 'yon': yon, 'sb': sb, 'sk': sk, 'mz': mz, 'mp': 0, 'bas': DateTime.now().millisecondsSinceEpoch, 'gun': <String, dynamic>{}});
     _birimCache = null;
     // Hazır ezber: yön sırasındaki ilk [hazirCuz] cüzün birimleri.
     var il = 0;
@@ -130,7 +130,17 @@ class Program {
   }
 
   // ---------------- günlük plan ----------------
-  static Map<String, dynamic> get _gunler => (_p['gun'] ??= <String, dynamic>{}) as Map<String, dynamic>;
+  /// Günlük planlar. Kayıt hangi türde gelirse gelsin (eski sürüm, yedekten dönüş) güvenle okunur.
+  static Map<String, dynamic> get _gunler {
+    final g = _p['gun'];
+    if (g is Map<String, dynamic>) return g;
+    final yeni = <String, dynamic>{
+      if (g is Map)
+        for (final e in g.entries) '${e.key}': e.value is Map ? Map<String, dynamic>.from(e.value as Map) : e.value,
+    };
+    _p['gun'] = yeni;
+    return yeni;
+  }
 
   /// Bugünün planı. İlk kez istenince o anki ilerlemeye göre kurulur ve gün boyunca sabit kalır.
   static Gunluk bugun() {
