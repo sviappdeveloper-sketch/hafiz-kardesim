@@ -1,0 +1,1 @@
+surum: version: 1.0.2+2 derleme: 55 commit: 69a47d8
