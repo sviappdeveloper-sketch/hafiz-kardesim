@@ -210,6 +210,14 @@ if 'proguard-rules.pro' not in g:
         sys.exit('release derleme türü bulunamadı (proguard)')
 gradle.write_text(g)
 
+# Crashlytics: Gradle eklentisi kullanılmadığı için derleme kimliği zorunluluğu kapatılır
+# (yoksa Crashlytics açılışta "build ID is missing" diye uygulamayı durdurur).
+_cr = root / 'android/app/src/main/res/values'
+_cr.mkdir(parents=True, exist_ok=True)
+(_cr / 'crashlytics.xml').write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+    '    <bool name="com.crashlytics.RequireBuildId">false</bool>\n</resources>\n')
+
 # Açılış: Android'in kendi açılış ekranı da uygulamanın koyu zümrüt zemini olsun ki
 # beyaz ekran / farklı arayüz geçişi görünmesin.
 res = root / 'android/app/src/main/res'

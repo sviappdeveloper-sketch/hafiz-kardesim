@@ -15,6 +15,7 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - **Bu dosyayı güncel tut:** Her oturumun sonunda yaptığın işi tarihiyle "Son işlemler" bölümünün en üstüne ekle, "Bekleyen işler" bölümünü güncelle, sonra commit'leyip push'la.
 
 ## Uygulama durumu
+- **Firebase Crashlytics (2026-12-07):** `firebase_crashlytics`; main.dart'taki `_hataKaydet` (FlutterError + PlatformDispatcher) hataları Crashlytics'e de yollar. Android'de Gradle eklentisi yok; `tool/ci_android.py` `res/values/crashlytics.xml` ile `com.crashlytics.RequireBuildId=false` yazar (yoksa açılışta çöker). Raporlar: Firebase konsolu (ortak hatim-kardesim projesi) > Crashlytics; Hafız raporları paket adı com.sviapp.hafiz_kardesim altında. Otomatik testler (denetle.yml / derle.yml: analyze + flutter test) ve anahtarsız Play yükleme (`play-yukle.yml`) zaten vardı.
 - Tarteel tarzı ezber dinletme uygulaması. Flutter + Firebase, sürüm **1.0.1**.
 - App Store'da yayında. Google Play'de kapalı testte; kullanıcı Android test kullanıcısı topluyor.
 - Üyelik hesapları Hatim Kardeşim ile ortak. Giriş ve kayıt metinleri Hafız Kardeşim'e özel olmalı.
@@ -33,6 +34,7 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - Kurrâlar arasında Sudais olmayacak.
 
 ## Son işlemler (en yeni en üstte)
+- 2026-12-07: Kullanıcı (Bulmaca Sayfası oturumundan) tüm uygulamalara test + otomatik yükleme + çökme raporu istedi. Hafız'da test ve Play yükleme zaten vardı; yalnız **Crashlytics** eklendi (kod). Kullanıcının 1–2 haftada bir derleme kuralı gereği `[derle]` kullanılmadı; bir sonraki planlı derlemeyle (15 Aralık) gelir.
 - 2026-12-03: **Hocalık sistemi** (`lib/hafiz/hocalik.dart`, ekranlar `lib/screens/hafiz/hocalik.dart`, yönetim `AdminGozculer` in `admin_hafiz.dart`):
   - Hafızlar Hoca–Öğrenci ekranındaki "HOCALIĞIM" kartından **Ders vermeye hazırım / Takip etmeye hazırım** der → `hafizHocalar/{uid}` (ad, gender, ders, takip, sayi, gozcu, tanitim). Liste **yalnız aynı cinsiyete** görünür (kural: `resource.data.gender == benimCinsiyet()`).
   - Talebe "Ders için hocanı seç" → liste talebe **takdirine** (`hafizHocalar/{uid}/takdir/{ogr}` 1-5, yalnız bağı kabul edilmiş talebe; ortalama aggregate ile, az oyda yumuşatılmış derece) göre sıralı; dokununca hocaya istek (mevcut hafizBag).
