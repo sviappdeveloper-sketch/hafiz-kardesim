@@ -34,6 +34,7 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - Kurrâlar arasında Sudais olmayacak.
 
 ## Son işlemler (en yeni en üstte)
+- 2026-12-07 14:50: App Store Uygulama Gizliliği'ne 'Crash Data' eklendi ve yayımlandı. **Play Veri güvenliği formu 'veri toplanmıyor' diyor** (oysa hesap/e-posta/ad toplanıyor); Crashlytics'li ilk derleme Play'e gitmeden önce form baştan doğru doldurulmalı (kullanıcıya soruldu).
 - 2026-12-07: Kullanıcı (Bulmaca Sayfası oturumundan) tüm uygulamalara test + otomatik yükleme + çökme raporu istedi. Hafız'da test ve Play yükleme zaten vardı; yalnız **Crashlytics** eklendi (kod). Kullanıcının 1–2 haftada bir derleme kuralı gereği `[derle]` kullanılmadı; bir sonraki planlı derlemeyle (15 Aralık) gelir.
 - 2026-12-03: **Hocalık sistemi** (`lib/hafiz/hocalik.dart`, ekranlar `lib/screens/hafiz/hocalik.dart`, yönetim `AdminGozculer` in `admin_hafiz.dart`):
   - Hafızlar Hoca–Öğrenci ekranındaki "HOCALIĞIM" kartından **Ders vermeye hazırım / Takip etmeye hazırım** der → `hafizHocalar/{uid}` (ad, gender, ders, takip, sayi, gozcu, tanitim). Liste **yalnız aynı cinsiyete** görünür (kural: `resource.data.gender == benimCinsiyet()`).
