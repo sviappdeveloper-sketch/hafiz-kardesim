@@ -34,6 +34,12 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - Kurrâlar arasında Sudais olmayacak.
 
 ## Son işlemler (en yeni en üstte)
+- 2026-12-09: Kullanıcı Tarteel'in kısa ekran videosunu gönderdi (yalnız karelerine bakılabildi, ses dinlenemedi). PR ile (dal `claude/tarteel-takip`):
+  - **Ezber Oku Tarteel tarzı:** okunan kelime açık mavi (`MushafGorunum.okunanRenk`); altında hafif saydam **takip oku** (`konum` parametresi, `_okla`, kelimeden kelimeye kayar). Açılmış ayetler tekrar edilince ok geri gider (`Eslestirici.konum/okunan`, `FonemYolu.geri`: ses geri bağlamda oturursa okunan kelime). Gizli sayfada ayet gülleri numarasıyla silik görünür (sayfa iskeleti). Başlıkta canlı "Sure / Sayfa | Cüz | s:a"; altta kırmızı noktalı dinleme süresi. Canlı derste de ok var. Eşleştirici eşikleri değişmedi.
+  - Dinle & Tekrarla: "Ayeti tekrar dinle" eksi/artı (`_ekTekrarDegis`).
+  - Ana sayfa: ezan kartı gündem kartı boyunda (`PrayerCard(kompakt: true)`, dokununca tam kart alttan açılır); menü düğmeleri kalan yeri doldurur (en çok 132 px).
+  - HOCALIĞIM dar düğme (`HocalikKarti`), seçenekler `HocalikDetay` alt penceresinde.
+  - Ezber Oku > Sayfa: sayfa numarası elle yazılabilir (`_SayfaGiris`).
 - 2026-12-07: Gemini işçi düzeni kuruldu: `AGENTS.md`, `GEMINI.md`, `docs/ARCHITECTURE.md` eklendi. Claude mimar; işler `gemini-task` etiketli issue olarak (İngilizce) açılır, Gemini/Jules `gemini/` ile başlayan dalda PR açar, Claude inceler, kullanıcı birleştirir. Mimari değişince `docs/ARCHITECTURE.md` de güncellenir.
 - 2026-12-07 18:30: Kullanıcı onayıyla **Play Veri güvenliği formu baştan dolduruldu** ve incelemeye gönderildi (yalnız bu değişiklik): toplanır, paylaşılmaz, aktarımda şifreli; hesap: kullanıcı adı+şifre ve OAuth, silme URL'si https://sviappdeveloper-sketch.github.io/hafiz-kardesim/hesap-silme.html. Türler: Ad, E-posta, Kullanıcı kimlikleri (zorunlu; işlevsellik + hesap yönetimi), Diğer bilgiler (cinsiyet/rol; zorunlu, işlevsellik), Diğer uygulama içi mesajlar, Fotoğraflar (katkı talebi görseli), Konuşma veya ses kayıtları (ödev sesi), Kullanıcı tarafından oluşturulan diğer içerikler (hepsi isteğe bağlı, işlevsellik), Kilitlenme günlükleri (zorunlu, analiz).
 - 2026-12-07 14:50: App Store Uygulama Gizliliği'ne 'Crash Data' eklendi ve yayımlandı. ~~Play Veri güvenliği formu 'veri toplanmıyor' diyordu~~ (18:30'da düzeltildi) (oysa hesap/e-posta/ad toplanıyor); Crashlytics'li ilk derleme Play'e gitmeden önce form baştan doğru doldurulmalı (kullanıcıya soruldu).
@@ -67,6 +73,7 @@ GitHub: `sviappdeveloper-sketch/hafiz-kardesim` (şimdilik herkese açık depo)
 - 2026-11-20: 1.0.1 sürümü çıktı: canlı derste uygulama içi sesli bağlantı (WebRTC ve TURN sunucusu), hoca komutları, ödev teslimi ("Dersi bitirdim"), Dinle & Tekrarla iyileştirmeleri, Suistimal sekmesi, "Reklam ver" düğmesinin adı "İşbirliği kur / katkı sun" oldu, arkadaşlık isteği iptali. Ayrıca yeni Play yükleme anahtarı alındı.
 
 ## Bekleyen işler / kontrol edilecekler
+- Tarteel tarzı takibi (mavi kelime, takip oku, tekrarda okun geri gelmesi) telefonda dene; kullanıcıdan takipte somut şikâyetleri (gecikme mi, yanlış hata mı, takılma mı) al ve eşleştiriciyi ona göre ayarla.
 - Hocalık sistemini telefonda dene: hazırım, hoca listesi (iki cinsiyetle), takdir sıralaması, sınıf/ders/yardımcı/not, okumamı gönder. Gözcülük teklifi için hafıza bildirim yok (yalnız HOCALIĞIM kartında görünür); istenirse sunucu bildirimi eklenebilir.
 - Hafızlık Programı'nı telefonda dene (kurulum, otomatik işaretleme, ertesi gün planın ilerlemesi). İstenirse ders hatırlatmalarına program durumu eklenebilir.
 - Anlık bildirim için kullanıcı adımları: Cloudflare hesabı aç → API token ("Edit Cloudflare Workers") + Account ID'yi GitHub secret olarak ekle (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID) → Cloud Shell'de `tool/bildirim_kurulum.sh` → Actions › "Bildirim sunucusunu yayınla" › Run. iPhone için Apple Developer'da APNs anahtarı (.p8) oluşturup Firebase › Proje ayarları › Cloud Messaging'e yükle.

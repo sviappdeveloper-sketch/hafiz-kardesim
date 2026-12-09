@@ -601,7 +601,10 @@ class _CanliEkraniState extends State<CanliEkrani> {
           if (!mounted || _e == null || _durdu) return;
           final e = _e!;
           final eski = [for (final k in _w!) k.st];
+          final konumOnce = e.konum;
           e.fonem(duyulan, kesin: kesin);
+          // Tekrar edilen yere takip oku gelsin.
+          if (e.konum != konumOnce) setState(() {});
           final d = <int>[];
           for (var i = 0; i < _w!.length; i++) {
             if (_w![i].st != eski[i]) d.add(i);
@@ -795,6 +798,7 @@ class _CanliEkraniState extends State<CanliEkrani> {
                     anahtarlar: _keys,
                     hepsiAcik: _hocayim,
                     onTap: _dokun,
+                    konum: _e!.okunan,
                   ),
                   const SizedBox(height: 10),
                   const DurumAciklama(),

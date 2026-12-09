@@ -143,6 +143,31 @@ void main() {
     expect(_durum(w).substring(0, e.cur), 'O' * e.cur);
   }, skip: !veriVar);
 
+  test('Açılmış ayet tekrar edilince takip oku o ayete döner, ileri açılmaz', () {
+    final w = oturum(Kuran.aralik(0, 6));
+    final e = Eslestirici(w);
+    for (var ai = 0; ai <= 3; ai++) {
+      oku(e, w, _ses(ai));
+    }
+    final cur = e.cur;
+    expect(e.okunan, cur - 1);
+    // 3. ayet (ai 2) yeniden okunuyor: ok o ayetin kelimelerine gelir, okunmamış yer açılmaz.
+    final bas = _ham[0].length + _ham[1].length;
+    final son = bas + _ham[2].length;
+    final s = _ses(2);
+    for (var i = 3; i <= s.length; i += 3) {
+      e.fonem(s.substring(0, i), kesin: false);
+    }
+    e.fonem(s, kesin: false);
+    expect(e.cur, cur, reason: _durum(w));
+    final k = e.okunan!;
+    expect(k >= bas && k < son, isTrue, reason: 'ok $k, beklenen $bas..$son');
+    // Ardından 5. ayet okununca ok yeniden ileri gelir.
+    e.fonem(s, kesin: true);
+    oku(e, w, _ses(4));
+    expect(e.okunan, e.cur - 1);
+  }, skip: !veriVar);
+
   test('Başka bir yerden okunan ayet okunmamış yeri açmaz', () {
     final b = Kuran.ix(2, 1);
     final w = oturum(Kuran.aralik(b, b + 4));

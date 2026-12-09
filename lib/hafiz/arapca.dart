@@ -381,6 +381,18 @@ class Eslestirici {
     _kok = cur;
     fKok = cur;
     fOff = 0;
+    konum = -1;
+  }
+
+  /// Okuyucunun şu an okuduğu kelime (takip oku ve mavi vurgu için). Açılmış ayetler tekrar
+  /// edilirken geride olabilir; -1: bilinmiyor (son açılan kelime sayılır).
+  int konum = -1;
+
+  /// Takip okunun duracağı kelime: tekrar ediliyorsa okunan yer, yoksa son açılan kelime.
+  /// Henüz hiçbir şey okunmadıysa null.
+  int? get okunan {
+    if (konum >= 0 && konum < w.length) return konum;
+    return cur > 0 ? (cur - 1).clamp(0, w.length - 1) : null;
   }
 
   /// Fonem eşleştiricisinin (fonem.dart) bölüm başı kelimesi ve duyulanın işlenmiş kısmı.

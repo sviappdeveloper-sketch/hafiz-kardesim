@@ -201,9 +201,75 @@ class _SecEkraniState extends State<SecEkrani> {
 
   Widget _sayfaAlan(int v, ValueChanged<int> f) => Row(children: [
         IconButton(onPressed: v > 1 ? () => f(v - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
-        Expanded(child: Text('$v', textAlign: TextAlign.center, style: AppText.number(20))),
+        // Sayfa numarası elle de yazılabilir (dokun, numarayı yaz).
+        Expanded(child: _SayfaGiris(deger: v, onChanged: f)),
         IconButton(onPressed: v < 604 ? () => f(v + 1) : null, icon: const Icon(Icons.add_circle_outline)),
       ]);
+}
+
+/// Elle sayfa numarası girişi (1–604). Eksi / artı düğmeleriyle değişince yazı da güncellenir.
+class _SayfaGiris extends StatefulWidget {
+  const _SayfaGiris({required this.deger, required this.onChanged});
+  final int deger;
+  final ValueChanged<int> onChanged;
+  @override
+  State<_SayfaGiris> createState() => _SayfaGirisState();
+}
+
+class _SayfaGirisState extends State<_SayfaGiris> {
+  late final _c = TextEditingController(text: '${widget.deger}');
+  final _odak = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _odak.addListener(() {
+      if (_odak.hasFocus) {
+        _c.selection = TextSelection(baseOffset: 0, extentOffset: _c.text.length);
+      } else {
+        _uygula();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(_SayfaGiris old) {
+    super.didUpdateWidget(old);
+    if (!_odak.hasFocus && _c.text != '${widget.deger}') _c.text = '${widget.deger}';
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _odak.dispose();
+    super.dispose();
+  }
+
+  void _uygula() {
+    final v = int.tryParse(_c.text.trim());
+    if (v == null) {
+      _c.text = '${widget.deger}';
+      return;
+    }
+    final d = v.clamp(1, 604);
+    _c.text = '$d';
+    if (d != widget.deger) widget.onChanged(d);
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: _c,
+        focusNode: _odak,
+        textAlign: TextAlign.center,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        textInputAction: TextInputAction.done,
+        maxLength: 3,
+        style: AppText.number(20),
+        decoration: const InputDecoration(counterText: '', isDense: true, hintText: 'Sayfa', contentPadding: EdgeInsets.symmetric(vertical: 8)),
+        onSubmitted: (_) => _uygula(),
+        onTapOutside: (_) => _odak.unfocus(),
+      );
 }
 
 /// Ayrıntı sayfasının yol adı: seçimden sonra listeyle birlikte kapatmak için.

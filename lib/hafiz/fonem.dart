@@ -120,6 +120,13 @@ extension FonemEslestir on Eslestirici {
         fDuzelen++;
       }
     }
+    // Takip oku: ileride kelime açıldıysa son açılan kelimede, açılmış bir yer tekrar ediliyorsa
+    // okuyucunun o an okuduğu (geride kalan) kelimede durur.
+    if (y.son > fKok) {
+      konum = y.son - 1;
+    } else if (y.geri >= 0) {
+      konum = y.geri;
+    }
     if (y.son > fKok) {
       for (var i = fKok; i < y.son; i++) {
         final k = w[i];
@@ -151,7 +158,9 @@ extension FonemEslestir on Eslestirici {
 }
 
 class FonemYolu {
-  FonemYolu(this.son, this.durum, this.duyulan, this.sabitKelime, this.sabitR, this.duzelt, [this.rAcik = 0]);
+  FonemYolu(this.son, this.durum, this.duyulan, this.sabitKelime, this.sabitR, this.duzelt, [this.rAcik = 0, this.geri = -1]);
+  /// Ses geride (zaten açılmış) bir yere oturduysa okuyucunun o an okuduğu kelime; yoksa -1.
+  final int geri;
   /// Duyulanın açılan son kelimeye kadar işlenen kısmı (harf sayısı).
   final int rAcik;
   /// Bu kelimeye kadar (hariç) açılır.
@@ -290,6 +299,21 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     final a = kBas[k], b = kSon[k];
     if (b > bj) break;
     if (b > a && toplam(a, b) / (b - a) >= .75) duzelt.add(g0 + k);
+  }
+  // Tekrar: duyulanın sonu geri bağlamda (açılmış ayetlerde) kaldıysa okuyucunun o an okuduğu
+  // kelime. Yalnız yeterince ses duyulup iyi eşleştiyse (gürültü takip okunu oynatmasın).
+  var geriKonum = -1;
+  if (bj > 0 && bj <= gb && n >= 6) {
+    final bas = math.max(0, bj - n);
+    final son3 = toplam(math.max(0, bj - 3), bj);
+    if (son3 >= 2 && toplam(bas, bj) / math.max(1, bj - bas) >= .6) {
+      for (var k = 0; k < gk && k < kBas.length; k++) {
+        if (kBas[k] < bj && bj <= kSon[k]) {
+          geriKonum = g0 + k;
+          break;
+        }
+      }
+    }
   }
   // İleri: kökten itibaren kelime kelime değerlendirme.
   final kac = kBas.length;
@@ -444,5 +468,6 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       if (karsi[q] + 1 > rAcik) rAcik = karsi[q] + 1;
     }
   }
-  return FonemYolu(kok + acik, durum.sublist(0, acik), duyulan.sublist(0, acik), sabitKelime, sabitR, duzelt, rAcik);
+  return FonemYolu(kok + acik, durum.sublist(0, acik), duyulan.sublist(0, acik), sabitKelime, sabitR, duzelt, rAcik,
+      acik > 0 ? -1 : geriKonum);
 }

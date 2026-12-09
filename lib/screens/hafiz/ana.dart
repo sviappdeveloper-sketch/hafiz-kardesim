@@ -375,7 +375,8 @@ class _AnaSekme extends StatelessWidget {
           final satir = (menu.length / 2).ceil().clamp(1, 99);
           const ara = 8.0;
           final h = yukseklik ?? c.maxHeight;
-          final kutu = ((h - ara * (satir - 1)) / satir).clamp(44.0, 86.0);
+          // Ekranda boş yer kalmasın: düğmeler kalan yüksekliği paylaşır.
+          final kutu = ((h - ara * (satir - 1)) / satir).clamp(44.0, 132.0);
           final w = (c.maxWidth - ara) / 2;
           return GridView.count(
             crossAxisCount: 2,
@@ -400,7 +401,7 @@ class _AnaSekme extends StatelessWidget {
           final enAz = 60 +
               (bolumler.contains('ozet') ? 98 : 0) +
               (bolumler.contains('gundem') ? 94 : 0) +
-              (bolumler.contains('ezan') ? 150 : 0) +
+              (bolumler.contains('ezan') ? 78 : 0) +
               (bolumler.contains('menu') ? satir * 52 : 0) +
               40;
           final sabit = c.maxHeight >= enAz;
@@ -419,7 +420,8 @@ class _AnaSekme extends StatelessWidget {
                   const SizedBox(height: 10),
                 ]);
               case 'ezan':
-                cocuklar.addAll([const PrayerCard(), const SizedBox(height: 10)]);
+                // Gündem (etkinlik / duyuru) kartı boyunda; kalan yer menü düğmelerine kalır.
+                cocuklar.addAll([const SizedBox(height: 68, child: PrayerCard(kompakt: true)), const SizedBox(height: 10)]);
             }
           }
           if (sabit && !menuVar) cocuklar.add(const Spacer());

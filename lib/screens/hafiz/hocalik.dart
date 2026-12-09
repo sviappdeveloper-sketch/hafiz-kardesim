@@ -15,8 +15,8 @@ import 'teslim.dart';
 
 // ═══════════════════════ Hafızın hocalık kartı ═══════════════════════
 
-/// Hafızlar için: gözcülük (istek / teklif), "Ders vermeye hazırım", "Takip etmeye hazırım",
-/// kısa tanıtım, öğrenci sayısı ve takdir puanı.
+/// HOCALIĞIM: Hoca–Öğrenci ekranında dar bir düğme. Kısa durum (ders / takip / gözcü) üstünde
+/// görünür; seçenekler ve ayrıntılar dokununca açılan pencerededir.
 class HocalikKarti extends StatefulWidget {
   const HocalikKarti({super.key, required this.me, required this.ogrenciSayisi});
   final AppUser me;
@@ -27,10 +27,105 @@ class HocalikKarti extends StatefulWidget {
 
 class _HocalikKartiState extends State<HocalikKarti> {
   late final Stream<String> _gozcu = Hocalik.gozcuDurumum(widget.me.id);
+  late final Stream<HocaKaydi?> _kayit = Hocalik.kaydim(widget.me.id);
+  String _sonYazilan = '';
+
+  AppUser get me => widget.me;
+
+  void _ac() => showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: AppColors.ink,
+        isScrollControlled: true,
+        showDragHandle: true,
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .88),
+        builder: (c) => SafeArea(
+          child: SingleChildScrollView(child: HocalikDetay(me: me, ogrenciSayisi: widget.ogrenciSayisi)),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<String>(
+      stream: _gozcu,
+      builder: (context, gs) => StreamBuilder<HocaKaydi?>(
+        stream: _kayit,
+        builder: (context, ks) {
+          final durum = gs.data ?? me.hafizGozcu;
+          final gozcu = durum == Gozcu.onayli;
+          final k = ks.data;
+          // Öğrenci sayısı ve gözcü rozeti kayıtta güncel kalsın.
+          final anahtar = '${widget.ogrenciSayisi}_$gozcu';
+          if (k != null && _sonYazilan != anahtar) {
+            _sonYazilan = anahtar;
+            WidgetsBinding.instance.addPostFrameCallback((_) => Hocalik.sayiYaz(me, widget.ogrenciSayisi, gozcu));
+          }
+          final ozet = [
+            if (k?.ders ?? false) 'Ders ✓',
+            if (k?.takip ?? false) 'Takip ✓',
+            '${widget.ogrenciSayisi} öğrenci',
+          ].join(' · ');
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: AppColors.inkDeep.withValues(alpha: .45),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: AppColors.gold.withValues(alpha: .45)),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: _ac,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  child: Row(children: [
+                    Icon(Icons.workspace_premium_outlined, size: 20, color: AppColors.goldLight),
+                    const SizedBox(width: 8),
+                    Text('HOCALIĞIM', style: AppText.label()),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(ozet,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(12.5, color: AppColors.muted)),
+                    ),
+                    // Yöneticinin gözcülük teklifi bekliyorsa dikkat çeksin.
+                    if (durum == Gozcu.teklif)
+                      Container(
+                        margin: const EdgeInsets.only(left: 6),
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(color: AppColors.danger, shape: BoxShape.circle),
+                      )
+                    else if (gozcu)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Icon(Icons.verified, size: 18, color: AppColors.goldLight),
+                      ),
+                    Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Hocalık ayrıntıları (HOCALIĞIM düğmesine basınca açılan pencere). Hafızlar için: gözcülük (istek / teklif), "Ders vermeye hazırım", "Takip etmeye hazırım",
+/// kısa tanıtım, öğrenci sayısı ve takdir puanı.
+class HocalikDetay extends StatefulWidget {
+  const HocalikDetay({super.key, required this.me, required this.ogrenciSayisi});
+  final AppUser me;
+  final int ogrenciSayisi;
+  @override
+  State<HocalikDetay> createState() => _HocalikDetayState();
+}
+
+class _HocalikDetayState extends State<HocalikDetay> {
+  late final Stream<String> _gozcu = Hocalik.gozcuDurumum(widget.me.id);
   late final Stream<bool> _onay = Hocalik.gozcuOnayi();
   late final Stream<HocaKaydi?> _kayit = Hocalik.kaydim(widget.me.id);
   late final Future<Takdir> _takdir = Hocalik.takdir(widget.me.id);
-  String _sonYazilan = '';
 
   AppUser get me => widget.me;
 
@@ -71,12 +166,6 @@ class _HocalikKartiState extends State<HocalikKarti> {
             final gozcu = durum == Gozcu.onayli;
             final k = ks.data;
             final kilitli = onayGerekli && !gozcu;
-            // Öğrenci sayısı ve gözcü rozeti kayıtta güncel kalsın.
-            final anahtar = '${widget.ogrenciSayisi}_$gozcu';
-            if (k != null && _sonYazilan != anahtar) {
-              _sonYazilan = anahtar;
-              WidgetsBinding.instance.addPostFrameCallback((_) => Hocalik.sayiYaz(me, widget.ogrenciSayisi, gozcu));
-            }
             Future<void> yaz({bool? ders, bool? takip}) => runGuarded(
                   context,
                   () => Hocalik.hazirim(me,
@@ -87,10 +176,8 @@ class _HocalikKartiState extends State<HocalikKarti> {
                       gozcu: gozcu),
                 );
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: OrnateCard(
-                padding: const EdgeInsets.fromLTRB(14, 12, 10, 8),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              padding: const EdgeInsets.fromLTRB(18, 14, 14, 10),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
                     Icon(Icons.workspace_premium_outlined, color: AppColors.goldLight),
                     const SizedBox(width: 8),
@@ -188,7 +275,6 @@ class _HocalikKartiState extends State<HocalikKarti> {
                     ),
                   ),
                 ]),
-              ),
             );
           },
         ),

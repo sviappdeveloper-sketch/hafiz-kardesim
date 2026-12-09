@@ -137,6 +137,14 @@ class _DinleEkraniState extends State<DinleEkrani> {
     }
   }
 
+  /// "Ayeti tekrar dinle" sayısını artırır / azaltır (0'ın altına inmez).
+  void _ekTekrarDegis(int d) {
+    final yeni = (_ekTekrar + d).clamp(0, 99);
+    if (yeni == _ekTekrar) return;
+    setState(() => _ekTekrar = yeni);
+    showSnack(context, yeni == 0 ? 'Ayet tekrarı kapatıldı' : 'Ayet bitince ${yeni == 1 ? 'bir kez daha' : '$yeni kez daha'} çalacak');
+  }
+
   void _kaydir() {
     final c = _keys[_i]?.currentContext;
     if (c != null) Scrollable.ensureVisible(c, alignment: .3, duration: const Duration(milliseconds: 300));
@@ -319,21 +327,46 @@ class _DinleEkraniState extends State<DinleEkrani> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
                     child: Row(children: [
+                      // Ayeti tekrar dinle: hız düğmesi gibi eksi / artı (fazla basıldıysa azaltılabilir).
                       Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: _ekTekrar > 0 ? AppColors.inkDeep : AppColors.goldLight,
-                            backgroundColor: _ekTekrar > 0 ? AppColors.goldLight : null,
-                            side: BorderSide(color: AppColors.gold.withValues(alpha: .6)),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Container(
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: _ekTekrar > 0 ? AppColors.goldLight.withValues(alpha: .16) : null,
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: AppColors.gold.withValues(alpha: .6)),
                           ),
-                          onPressed: () {
-                            setState(() => _ekTekrar++);
-                            showSnack(context, 'Ayet bitince ${_ekTekrar == 1 ? 'bir kez daha' : '$_ekTekrar kez daha'} çalacak');
-                          },
-                          onLongPress: () => setState(() => _ekTekrar = 0),
-                          icon: const Icon(Icons.replay_rounded, size: 20),
-                          label: FittedBox(child: Text(_ekTekrar > 0 ? 'Ayeti tekrar dinle (+$_ekTekrar)' : 'Ayeti tekrar dinle')),
+                          child: Row(children: [
+                            IconButton(
+                              tooltip: 'Tekrarı azalt',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _ekTekrar <= 0 ? null : () => _ekTekrarDegis(-1),
+                              icon: const Icon(Icons.remove_rounded),
+                            ),
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(18),
+                                onTap: () => _ekTekrarDegis(1),
+                                onLongPress: () => _ekTekrarDegis(-_ekTekrar),
+                                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                  Icon(Icons.replay_rounded, size: 18, color: AppColors.goldLight),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: FittedBox(
+                                      child: Text(_ekTekrar > 0 ? 'Ayeti tekrar · $_ekTekrar' : 'Ayeti tekrar dinle',
+                                          style: AppText.body(14, color: AppColors.goldLight, weight: FontWeight.w700)),
+                                    ),
+                                  ),
+                                ]),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Tekrarı artır',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => _ekTekrarDegis(1),
+                              icon: const Icon(Icons.add_rounded),
+                            ),
+                          ]),
                         ),
                       ),
                       const SizedBox(width: 8),
