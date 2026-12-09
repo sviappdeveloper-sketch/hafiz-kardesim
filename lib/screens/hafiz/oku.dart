@@ -188,9 +188,8 @@ class _OkuEkraniState extends State<OkuEkrani> {
           for (final i in yeni) {
             _gecmis.add((i, KD.gizli, once));
           }
-          // Alttaki satır: son duyulan sesler.
-          final d = duyulan.replaceAll(' ', '');
-          _duyulan.value = d.length > 40 ? d.substring(d.length - 40) : d;
+          // Alttaki satır: okunan yerin mushaf yazısı (ham ses birimleri anlamsız görünüyordu).
+          _duyulan.value = _e.sonOkunanMetin();
           if (yeni.isNotEmpty || _e.cur != once || kesin || _e.fDuzelen != duzOnce || _e.konum != konumOnce) _sonra();
         },
         hata: (h) {

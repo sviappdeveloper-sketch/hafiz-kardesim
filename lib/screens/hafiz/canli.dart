@@ -610,8 +610,8 @@ class _CanliEkraniState extends State<CanliEkrani> {
             if (_w![i].st != eski[i]) d.add(i);
           }
           if (d.isNotEmpty || e.cur != _sonCur) _yaz(d);
-          final x = Fonem.sade(duyulan);
-          _duyulanYaz(x.length > 40 ? x.substring(x.length - 40) : x);
+          // Ham ses birimleri yerine okunan yerin mushaf yazısı (hocanın "Telefon duydu" satırı da).
+          _duyulanYaz(e.sonOkunanMetin());
         },
         hata: _hataGoster,
       );

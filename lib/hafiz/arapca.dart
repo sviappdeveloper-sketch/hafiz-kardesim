@@ -388,6 +388,16 @@ class Eslestirici {
   /// edilirken geride olabilir; -1: bilinmiyor (son açılan kelime sayılır).
   int konum = -1;
 
+  /// Alttaki "duyulan" satırı için okunan yerin mushaf yazısı (son [kac] kelime, okunan kelime
+  /// dahil). Ses modelinin ham ses birimleri (fonem) okuyucuya anlamsız harfler gibi göründüğü
+  /// için onların yerine bu gösterilir; okunmamış kelime asla girmez.
+  String sonOkunanMetin({int kac = 6}) {
+    final i = okunan;
+    if (i == null) return '';
+    final bas = (i - kac + 1).clamp(0, i);
+    return [for (var j = bas; j <= i; j++) if (w[j].st != KD.gizli) w[j].t].join(' ');
+  }
+
   /// Takip okunun duracağı kelime: tekrar ediliyorsa okunan yer, yoksa son açılan kelime.
   /// Henüz hiçbir şey okunmadıysa null.
   int? get okunan {
