@@ -168,6 +168,42 @@ void main() {
     expect(e.okunan, e.cur - 1);
   }, skip: !veriVar);
 
+  test('Gecikme: akan seste kelime söylenirken ya da hemen ardından açılır (Yâsîn 1-12)', () {
+    final b = Kuran.ix(36, 1);
+    final w = oturum(Kuran.aralik(b, b + 11));
+    final e = Eslestirici(w);
+    var adim = 0, geride = 0, onceki = 0;
+    for (var ai = b; ai <= b + 11; ai++) {
+      final s = _ses(ai);
+      for (var i = 3; i < s.length; i += 3) {
+        e.fonem(s.substring(0, i), kesin: false);
+        final gecilen = onceki + _gecilen(ai, i);
+        adim++;
+        // Sesi tamamen geçilmiş kelimelerden birden fazlası hâlâ kapalıysa geride sayılır.
+        if (e.cur < gecilen - 1) geride++;
+      }
+      e.fonem(s, kesin: true);
+      onceki += _ham[ai].length;
+    }
+    expect(geride / adim <= .1, isTrue, reason: 'geride kalan adım: $geride / $adim');
+    expect(_durum(w), 'O' * w.length);
+  }, skip: !veriVar);
+
+  test('Model harekeyi karıştırınca (%12) doğru okuma hata sayılmaz', () {
+    final b = Kuran.ix(67, 1);
+    final w = oturum(Kuran.aralik(b, b + 9));
+    final e = Eslestirici(w);
+    final r = math.Random(5);
+    const hareke = 'َُِ';
+    for (var ai = b; ai <= b + 9; ai++) {
+      final s = _ses(ai).split('').map((c) => hareke.contains(c) && r.nextDouble() < .12 ? hareke[r.nextInt(3)] : c).join();
+      oku(e, w, s);
+    }
+    final d = _durum(w);
+    expect('E'.allMatches(d).length + 'K'.allMatches(d).length, 0, reason: d);
+    expect(e.bitti, isTrue, reason: d);
+  }, skip: !veriVar);
+
   test('Başka bir yerden okunan ayet okunmamış yeri açmaz', () {
     final b = Kuran.ix(2, 1);
     final w = oturum(Kuran.aralik(b, b + 4));
