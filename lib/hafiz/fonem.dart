@@ -136,6 +136,7 @@ extension FonemEslestir on Eslestirici {
         if (k.st == KD.gizli) yeni.add(i);
         k.st = y.durum[i - fKok];
         k.h = y.duyulan[i - fKok];
+        k.tecvid = k.st == KD.hata && i - fKok < y.tecvid.length && y.tecvid[i - fKok];
       }
       if (y.son > cur) cur = y.son;
       for (var i = fKok; i < cur && i < w.length; i++) {
@@ -181,6 +182,9 @@ class FonemYolu {
   final int sabitKelime, sabitR;
   /// Geride (zaten açılmış) olup okuyucunun tekrar ederek doğru okuduğu kelimeler: hatası düzelir.
   final List<int> duzelt;
+  /// Hareke ya da med (uzatma) hatası yüzünden hatalı sayılan kelimeler (durum ile aynı sırada).
+  /// Lafız toleransı bunları doğruya çevirmez.
+  List<bool> tecvid = const [];
 }
 
 /// Geri bağlam: kökten önceki (okunmuş) ~160 ses. Okuyucu ayeti tekrar edince ya da geri dönüp
@@ -523,5 +527,6 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     }
   }
   return FonemYolu(kok + acik, durum.sublist(0, acik), duyulan.sublist(0, acik), sabitKelime, sabitR, duzelt, rAcik,
-      acik > 0 ? -1 : geriKonum);
+      acik > 0 ? -1 : geriKonum)
+    ..tecvid = tecvid.sublist(0, math.min(acik, tecvid.length));
 }

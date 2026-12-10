@@ -90,6 +90,8 @@ class Kelime {
   bool end = false;
   int st = KD.gizli;
   String h = '';
+  /// Hareke/med hatası: lafız toleransı bu kelimeyi doğruya çevirmez.
+  bool tecvid = false;
 }
 
 /// Ayetleri kelimelere böler. [metin]: ai → mushaf metni.
@@ -413,6 +415,7 @@ class Eslestirici {
     for (var i = b; i < w.length && i < cur; i++) {
       w[i].st = KD.gizli;
       w[i].h = '';
+      w[i].tecvid = false;
     }
     cur = b;
     sifirlaTampon();
@@ -712,6 +715,8 @@ List<int> lafizToleransi(List<Kelime> w, int li, {double oran = lafizTolerans}) 
     final k = w[i];
     toplam += k.n.length;
     if (k.st == KD.dogru || k.st == KD.ipucu) continue;
+    // Hareke/med hatası lafız toleransına girmez (harf eksiği değil, okuyuş hatası).
+    if (k.st == KD.hata && k.tecvid) continue;
     duzelecek.add(i);
     if (k.st == KD.hata && k.h.isNotEmpty) {
       // duyulana göre kaç harf yanlış
