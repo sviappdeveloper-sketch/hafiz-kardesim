@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -24,12 +23,8 @@ void _hataKaydet(Object e, StackTrace? st) {
   final satir = st?.toString().split('\n').where((l) => l.contains('package:hafiz_kardesim')).take(3).join('\n') ?? '';
   final yeni = [...hataGunlugu.value, '$e${satir.isEmpty ? '' : '\n$satir'}'];
   hataGunlugu.value = yeni.length > 3 ? yeni.sublist(yeni.length - 3) : yeni;
-  // Çökme ve hata raporları: Firebase konsolu > Crashlytics (Firebase açıldıktan sonra).
-  if (Firebase.apps.isNotEmpty) {
-    try {
-      unawaited(FirebaseCrashlytics.instance.recordError(e, st));
-    } catch (_) {}
-  }
+  // Crashlytics (2026-12-07) geçici olarak kaldırıldı: onu içeren ilk APK (derleme 57) açılışta
+  // logo bile gelmeden bekliyordu. Gradle eklentisiyle doğru kurulup telefonda denenince geri eklenecek.
 }
 
 Future<void> main() async {
