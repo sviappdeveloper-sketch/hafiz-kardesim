@@ -1,0 +1,7 @@
+Paket kimliği var: com.sviapp.hafizKardesim
+Apple ile Giriş yeteneği açıldı
+Anlık bildirim yeteneği açıldı
+Yetki dosyasına aps-environment eklendi
+App Store Connect kaydı var: Hafız Kardeşim 6836739399
+Dağıtım sertifikası hazır: 8SCV6DSYNY
+App Store profili hazır: 86c6cdef-61f2-4363-bb92-a6ba0622d24a
