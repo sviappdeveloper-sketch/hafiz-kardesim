@@ -165,7 +165,10 @@ class MushafGorunum extends StatefulWidget {
     this.bosCerceve = false,
     this.ayetSiniri,
     this.konum,
+    this.onDoubleTap,
   });
+  /// Açılmış bir kelimeye iki kez dokunma (Ezber Oku: o ayetten yeniden oku).
+  final void Function(int i)? onDoubleTap;
   /// Okuyucunun şu an okuduğu kelime: yeşil görünür ve altında hafif saydam bir
   /// takip oku durur. Açılmış ayetler tekrar edilince ok geri gelir, okudukça ilerler. null: ok yok.
   final int? konum;
@@ -322,7 +325,7 @@ class _MushafGorunumState extends State<MushafGorunum> {
     final onbellek = _onbellekler[w] ??= {};
     final mushaf = HfAyar.mushaf;
     // Bütün kelimeleri etkileyen ayarlar: biri değişince hepsi yeniden çizilir.
-    final ortak = Object.hash(fs, gizle, _b, hepsiAcik, widget.bosCerceve, HfAyar.font, widget.onTap == null, mushaf);
+    final ortak = Object.hash(fs, gizle, _b, hepsiAcik, widget.bosCerceve, HfAyar.font, widget.onTap == null, widget.onDoubleTap == null, mushaf);
 
     // Değişmeyen kelimeler yeniden çizilmez/ölçülmez: uzun bölümlerde (cüz) de yazı sesle anında gelir.
     Widget kelimeW(int i) {
@@ -764,8 +767,10 @@ class _MushafGorunumState extends State<MushafGorunum> {
     }
     final cerceve = simdiki && (widget.bosCerceve || !(gizli && (gizle == 'bos' || gizle == 'iz')));
     final onTap = widget.onTap;
+    final onCift = widget.onDoubleTap;
     return GestureDetector(
       onTap: onTap == null ? null : () => onTap(i),
+      onDoubleTap: onCift == null || k.st == KD.gizli ? null : () => onCift(i),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 2),

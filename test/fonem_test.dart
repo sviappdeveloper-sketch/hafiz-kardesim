@@ -239,7 +239,7 @@ void main() {
     expect(_durum(w).substring(0, e.cur), 'O' * e.cur);
   }, skip: !veriVar);
 
-  test('Açılmış ayet tekrar edilince takip oku o ayete döner, ileri açılmaz', () {
+  test('Son okunan ayet tekrar edilince takip oku o ayete döner, ileri açılmaz', () {
     final w = oturum(Kuran.aralik(0, 6));
     final e = Eslestirici(w);
     for (var ai = 0; ai <= 3; ai++) {
@@ -247,10 +247,10 @@ void main() {
     }
     final cur = e.cur;
     expect(e.okunan, cur - 1);
-    // 3. ayet (ai 2) yeniden okunuyor: ok o ayetin kelimelerine gelir, okunmamış yer açılmaz.
-    final bas = _ham[0].length + _ham[1].length;
-    final son = bas + _ham[2].length;
-    final s = _ses(2);
+    // Son okunan 4. ayet (ai 3) yeniden okunuyor: ok o ayetin kelimelerine gelir, okunmamış yer açılmaz.
+    final bas = _ham[0].length + _ham[1].length + _ham[2].length;
+    final son = bas + _ham[3].length;
+    final s = _ses(3);
     for (var i = 3; i <= s.length; i += 3) {
       e.fonem(s.substring(0, i), kesin: false);
     }
@@ -262,6 +262,42 @@ void main() {
     e.fonem(s, kesin: true);
     oku(e, w, _ses(4));
     expect(e.okunan, e.cur - 1);
+  }, skip: !veriVar);
+
+  test('Ses yalnız son okunan ayette aranır; daha önceki ayet tekrarı oku oynatmaz', () {
+    final w = oturum(Kuran.aralik(0, 6));
+    final e = Eslestirici(w);
+    for (var ai = 0; ai <= 3; ai++) {
+      oku(e, w, _ses(ai));
+    }
+    final cur = e.cur;
+    final d = _durum(w);
+    // 3. ayet (ai 2) okunur: son okunan ayet değil, hiçbir şey değişmez.
+    oku(e, w, _ses(2));
+    expect(e.cur, cur, reason: _durum(w));
+    expect(_durum(w), d);
+    expect(e.okunan, cur - 1);
+  }, skip: !veriVar);
+
+  test('Açılmış ayete iki kez dokununca o ayet ve sonrası kapanır, oradan yeniden okunur', () {
+    final w = oturum(Kuran.aralik(0, 6));
+    final e = Eslestirici(w);
+    for (var ai = 0; ai <= 3; ai++) {
+      oku(e, w, _ses(ai));
+    }
+    final bas = _ham[0].length + _ham[1].length;
+    // Okuma sürerken (ara sonuç) 3. ayetin ortasındaki kelimeye dokunulur.
+    final s4 = _ses(4);
+    e.fonem(s4.substring(0, 6), kesin: false);
+    expect(e.buradanOku(bas + 1), isTrue);
+    expect(e.cur, bas);
+    expect(_durum(w).substring(bas), '.' * (w.length - bas), reason: _durum(w));
+    // Aynı nefeste duyulmuş olan ses yeni yer açmaz.
+    e.fonem(s4, kesin: true);
+    expect(e.cur, bas, reason: _durum(w));
+    // Okuyucu 3. ayetten yeniden okur.
+    oku(e, w, _ses(2) + _ses(3));
+    expect(e.cur, bas + _ham[2].length + _ham[3].length, reason: _durum(w));
   }, skip: !veriVar);
 
   test('Gecikme: akan seste kelime söylenirken ya da hemen ardından açılır (Yâsîn 1-12)', () {

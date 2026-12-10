@@ -87,6 +87,12 @@ extension FonemEslestir on Eslestirici {
   /// Yeni açılan (önceden gizli olan) kelimelerin dizinleri döner.
   List<int> fonem(String duyulan, {required bool kesin}) {
     final yeni = <int>[];
+    if (sesiAt) {
+      sesiAt = false;
+      fKok = cur;
+      fOff = kesin ? 0 : Fonem.sade(duyulan).length;
+      return yeni;
+    }
     if (fKok > cur) fKok = cur;
     final fKokOnce = fKok;
     final tum = Fonem.sade(duyulan);
@@ -202,8 +208,11 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     return f;
   }
 
+  // Geri bağlam yalnız son okunan ayetin içindedir: ses başka (önceki) ayetlerde aranmaz.
+  // (Kullanıcı: "En son hangi ayette kaldıysa ifade edilen sesi o ayet dışında arama.")
+  final sonAyet = kok > 0 && kok - 1 < w.length ? w[kok - 1].li : -1;
   var g0 = kok, geri = 0;
-  while (g0 > 0 && geri + fon(g0 - 1).length <= _geriSes) {
+  while (g0 > 0 && w[g0 - 1].li == sonAyet && geri + fon(g0 - 1).length <= _geriSes) {
     g0--;
     geri += fon(g0).length;
   }
@@ -518,7 +527,13 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     while (fk + 1 < kBas.length && kBas[fk + 1] <= fs) {
       fk++;
     }
-    final baskaAyet = kok < w.length && g0 + fk < w.length && w[g0 + fk].li != w[kok].li && fs - gb > 10;
+    final inisAyet = g0 + fk < w.length ? w[g0 + fk].li : -1;
+    final kokAyet = kok < w.length ? w[kok].li : -1;
+    // Yalnız okunan ayetin kalanı (ses tanımanın kaçırdığı en çok ~10 ses) geçilip hemen sonraki
+    // ayete inilebilir; daha uzağa hiç gidilmez.
+    final baskaAyet = kok < w.length &&
+        inisAyet != kokAyet &&
+        (fs - gb > 10 || inisAyet > kokAyet + 1 || inisAyet < kokAyet);
     // Uzun ve güçlü eşleşmede (seri okuma) eşik biraz düşer: yutulan sesler takılma yapmasın.
     final esik = kesin ? .5 : (mt >= 24 ? .5 : .56);
     if (q < esik || baskaAyet || (atlama && (q < .75 || mt < 12))) acik = 0;

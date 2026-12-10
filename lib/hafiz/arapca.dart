@@ -422,6 +422,27 @@ class Eslestirici {
     ayetSifirlama++;
   }
 
+  /// Okuyucu açılmış bir ayete iki kez dokundu: o ayet ve sonrasındaki ayetler kapanır, okuma
+  /// o ayetin başından yeniden başlar. O ana kadar duyulan ses yeniden hizalanmaz. Kapandıysa true.
+  bool buradanOku(int i) {
+    if (i < 0 || i >= w.length || w[i].st == KD.gizli) return false;
+    final li = w[i].li;
+    final b = w.indexWhere((k) => k.li == li);
+    if (b < 0) return false;
+    for (var j = b; j < w.length; j++) {
+      w[j].st = KD.gizli;
+      w[j].h = '';
+      w[j].tecvid = false;
+    }
+    cur = b;
+    sifirlaTampon();
+    sesiAt = true;
+    return true;
+  }
+
+  /// [buradanOku] sonrası: o ana kadar duyulan ses atılır (yeni okuma baştan dinlenir).
+  bool sesiAt = false;
+
   /// Alttaki "duyulan" satırı için okunan yerin mushaf yazısı (son [kac] kelime, okunan kelime
   /// dahil). Ses modelinin ham ses birimleri (fonem) okuyucuya anlamsız harfler gibi göründüğü
   /// için onların yerine bu gösterilir; okunmamış kelime asla girmez.

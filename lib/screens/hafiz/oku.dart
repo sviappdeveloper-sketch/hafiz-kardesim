@@ -285,6 +285,15 @@ class _OkuEkraniState extends State<OkuEkrani> {
     _sonra();
   }
 
+  /// Açılmış ayete iki kez dokunma: o ayet ve sonrası kapanır, okuyucu oradan yeniden okur.
+  void _ayettenOku(int i) {
+    if (!_e.buradanOku(i)) return;
+    _gecmis.clear();
+    _duyulan.value = '';
+    showSnack(context, 'Bu ayetten yeniden oku.');
+    _sonra();
+  }
+
   Future<void> _kelimeDokun(int i) async {
     final k = _w[i];
     if (k.st == KD.gizli) {
@@ -536,6 +545,7 @@ class _OkuEkraniState extends State<OkuEkrani> {
                     gizle: HfAyar.gizle,
                     anahtarlar: _keys,
                     onTap: _kelimeDokun,
+                    onDoubleTap: _ayettenOku,
                     konum: _e.okunan,
                   ),
                   const SizedBox(height: 12),
