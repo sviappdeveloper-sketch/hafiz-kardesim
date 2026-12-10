@@ -361,7 +361,12 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
   int harfYanlis(int a, int b) {
     var t = 0;
     for (var z = a; z < b; z++) {
-      if (karsi[z] >= 0 && esles[z] == 0 && !_hareke(tc[z]) && !_hareke(rc[karsi[z]])) t++;
+      if (karsi[z] < 0 || esles[z] != 0 || _hareke(tc[z]) || _hareke(rc[karsi[z]])) continue;
+      // Yalnız iki yanı tutan tek harf: kayan hizalamanın (ör. yutulan komşu kelime) yanlış
+      // eşleşmeleri harf hatası sayılmaz.
+      final once = z == 0 || esles[z - 1] > 0;
+      final sonra = z + 1 >= m || esles[z + 1] > 0;
+      if (once && sonra) t++;
     }
     return t;
   }

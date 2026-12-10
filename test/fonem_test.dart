@@ -113,8 +113,14 @@ void main() {
     oku(e, w, _ses(0) + _ses(1));
     final b2 = e.cur;
     final r = _ham[2];
-    oku(e, w, r[0] + r[0] + _ses(3));
-    expect(w[b2 + 1].st, KD.hata, reason: '${_durum(w)} ${r[0]} / ${r[1]}');
+    final ses = r[0] + r[0] + _ses(3);
+    final iz = StringBuffer();
+    for (var i = 3; i < ses.length; i += 3) {
+      e.fonem(ses.substring(0, i), kesin: false);
+      iz.writeln('$i ${_durum(w).substring(0, 14)}');
+    }
+    e.fonem(ses, kesin: true);
+    expect(w[b2 + 1].st, KD.hata, reason: '${_durum(w)} ${r[0]} / ${r[1]}\n$iz');
   }, skip: !veriVar);
 
   test('Uzun ayette tek kelime yanlış okununca doğru sayılmaz (Âyete\'l-kürsî)', () {
