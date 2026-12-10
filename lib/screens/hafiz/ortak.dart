@@ -166,7 +166,7 @@ class MushafGorunum extends StatefulWidget {
     this.ayetSiniri,
     this.konum,
   });
-  /// Okuyucunun şu an okuduğu kelime: Tarteel gibi mavi görünür ve altında hafif saydam bir
+  /// Okuyucunun şu an okuduğu kelime: yeşil görünür ve altında hafif saydam bir
   /// takip oku durur. Açılmış ayetler tekrar edilince ok geri gelir, okudukça ilerler. null: ok yok.
   final int? konum;
   /// Bu sıradan sonraki ayetler (okumaya devam için eklenenler) henüz gösterilmez.
@@ -187,8 +187,8 @@ class MushafGorunum extends StatefulWidget {
   static Color get vurgu => _b ? const Color(0xFF8A6A1E) : AppColors.gold;
   static Color get soluk => _b ? const Color(0xFF7A808A) : AppColors.muted;
   static Color get kutu => _b ? const Color(0xFFE6E8EC) : AppColors.inkLine;
-  /// Okunan kelimenin rengi (Tarteel'deki gibi açık mavi) ve takip oku.
-  static Color get okunanRenk => _b ? const Color(0xFF1597C9) : const Color(0xFF5CC8F0);
+  /// Okunan kelimenin rengi (kullanıcı isteğiyle yeşil ton) ve takip oku.
+  static Color get okunanRenk => _b ? const Color(0xFF17975A) : const Color(0xFF5FD38F);
   static Color renk(int st) => !_b
       ? durumRengi(st)
       : switch (st) {
@@ -706,7 +706,7 @@ class _MushafGorunumState extends State<MushafGorunum> {
     final gizli = k.st == KD.gizli && !hepsiAcik && k.ai != 0;
     final simdiki = i == cur;
     final isaret = mushaf && !gizli ? MushafGorunum.vurguRengi(k.st) : null;
-    // Okunan kelime Tarteel'deki gibi açık mavi görünür (hata / ipucu işaretli değilse).
+    // Okunan kelime yeşil görünür (hata / ipucu işaretli değilse).
     final okunuyor = i == widget.konum && !gizli && k.st == KD.dogru;
     final renk = okunuyor
         ? MushafGorunum.okunanRenk

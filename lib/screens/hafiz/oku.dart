@@ -182,9 +182,18 @@ class _OkuEkraniState extends State<OkuEkrani> {
           final duzOnce = _e.fDuzelen;
           final konumOnce = _e.konum;
           final hataOnce = _hataSayisi;
+          final sifirOnce = _e.ayetSifirlama;
           final yeni = _e.fonem(duyulan, kesin: kesin);
           // Yeni bir hata işaretlendiyse tok, kısık bir ses çalar.
           if (_hataSayisi > hataOnce) HataSesi.cal();
+          // Ayette iki hata: açılan kelimeler kapandı, ayet başından yeniden okunur.
+          if (_e.ayetSifirlama != sifirOnce) {
+            HataSesi.cal();
+            _gecmis.clear();
+            showSnack(context, 'İki hata oldu. Ayeti baştan oku.');
+            _sonra();
+            return;
+          }
           for (final i in yeni) {
             _gecmis.add((i, KD.gizli, once));
           }

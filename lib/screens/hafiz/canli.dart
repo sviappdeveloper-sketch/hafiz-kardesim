@@ -602,7 +602,9 @@ class _CanliEkraniState extends State<CanliEkrani> {
           final e = _e!;
           final eski = [for (final k in _w!) k.st];
           final konumOnce = e.konum;
+          final sifirOnce = e.ayetSifirlama;
           e.fonem(duyulan, kesin: kesin);
+          if (e.ayetSifirlama != sifirOnce) showSnack(context, 'İki hata oldu. Ayeti baştan oku.');
           // Tekrar edilen yere takip oku gelsin.
           if (e.konum != konumOnce) setState(() {});
           final d = <int>[];

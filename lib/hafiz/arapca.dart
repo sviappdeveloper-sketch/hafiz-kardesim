@@ -388,6 +388,37 @@ class Eslestirici {
   /// edilirken geride olabilir; -1: bilinmiyor (son açılan kelime sayılır).
   int konum = -1;
 
+  /// Bir ayette iki hata kuralıyla ayet başına dönülme sayısı (ekran uyarı versin diye).
+  int ayetSifirlama = 0;
+
+  /// [bas]'tan [cur]'a kadar açılan kelimelerin ayetlerinden birinde iki (ya da daha çok) hata
+  /// varsa o ayetin oturumdaki sırası, yoksa -1. Hata: hatalı ya da atlanmış kelime.
+  int ikiHataliAyet(int bas) {
+    final lis = <int>{for (var i = bas < 0 ? 0 : bas; i < cur && i < w.length; i++) w[i].li};
+    for (final li in lis) {
+      var h = 0;
+      for (final k in w) {
+        if (k.li == li && (k.st == KD.hata || k.st == KD.atla)) h++;
+      }
+      if (h >= 2) return li;
+    }
+    return -1;
+  }
+
+  /// Ayeti baştan aldırır: ayette (ve sonrasında) açılmış kelimeler yeniden kapanır, sıra ayetin
+  /// ilk kelimesine döner.
+  void ayetiBastan(int li) {
+    var b = w.indexWhere((k) => k.li == li);
+    if (b < 0) return;
+    for (var i = b; i < w.length && i < cur; i++) {
+      w[i].st = KD.gizli;
+      w[i].h = '';
+    }
+    cur = b;
+    sifirlaTampon();
+    ayetSifirlama++;
+  }
+
   /// Alttaki "duyulan" satırı için okunan yerin mushaf yazısı (son [kac] kelime, okunan kelime
   /// dahil). Ses modelinin ham ses birimleri (fonem) okuyucuya anlamsız harfler gibi göründüğü
   /// için onların yerine bu gösterilir; okunmamış kelime asla girmez.

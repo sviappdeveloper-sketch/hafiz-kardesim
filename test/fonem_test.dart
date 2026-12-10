@@ -87,22 +87,64 @@ void main() {
     expect(_durum(w), 'O' * w.length);
   }, skip: !veriVar);
 
-  test('Atlanan ayet "atlandı", yanlış okunan kelime "hatalı" olur', () {
+  test('Ayet atlanınca başka ayete geçilmez; yanlış okunan kelime "hatalı" olur', () {
     final w = oturum(Kuran.aralik(0, 6));
     final e = Eslestirici(w);
     oku(e, w, _ses(0) + _ses(1));
     oku(e, w, _ses(2));
-    // 4. ayet (مالك يوم الدين) atlanır.
-    oku(e, w, _ses(4));
-    final d = _durum(w);
     final b3 = _ham[0].length + _ham[1].length + _ham[2].length;
-    expect(d.substring(b3, b3 + 3), 'KKK', reason: d);
-    expect(d.substring(b3 + 3, b3 + 3 + _ham[4].length), 'O' * _ham[4].length, reason: d);
+    // 4. ayet (مالك يوم الدين) atlanıp 5. okunur: yalnız o ayette aranır, ileri açılmaz.
+    oku(e, w, _ses(4));
+    expect(e.cur, b3, reason: _durum(w));
+    // Okuyucu 4. ayeti okuyunca devam edilir.
+    oku(e, w, _ses(3));
+    oku(e, w, _ses(4));
+    final b5 = b3 + _ham[3].length + _ham[4].length;
+    expect(e.cur, b5, reason: _durum(w));
     // 6. ayette ikinci kelime yerine başka bir kelime.
     oku(e, w, _ham[5][0] + 'سَمَااءَ' + _ham[5].sublist(2).join());
     final d2 = _durum(w);
-    final b5 = b3 + 3 + _ham[4].length;
     expect(d2.substring(b5, b5 + 3), 'OEO', reason: d2);
+  }, skip: !veriVar);
+
+  test('Bir ayette iki hata olunca açılan kelimeler kapanır, ayet başına dönülür', () {
+    final w = oturum(Kuran.aralik(0, 6));
+    final e = Eslestirici(w);
+    oku(e, w, _ses(0) + _ses(1));
+    final b2 = e.cur;
+    // 3. ayet... 6. ayet (اهدنا الصراط المستقيم) iki kelimesi yanlış okunur.
+    oku(e, w, _ses(2) + _ses(3) + _ses(4));
+    final b5 = e.cur;
+    expect(b5 > b2, isTrue);
+    final k = _ham[5];
+    oku(e, w, 'قَالُوا' + k[1] + 'سَمَااءَ');
+    expect(e.cur, b5, reason: _durum(w));
+    expect(_durum(w).substring(b5), '.' * (w.length - b5), reason: _durum(w));
+    expect(e.ayetSifirlama, 1);
+    // Ayet doğru okununca devam edilir.
+    oku(e, w, _ses(5));
+    expect(e.cur, b5 + k.length, reason: _durum(w));
+    expect(_durum(w).substring(b5, b5 + k.length), 'O' * k.length, reason: _durum(w));
+  }, skip: !veriVar);
+
+  test('Hareke ve uzatma: harekesi karışan ya da uzatılmayan kelime hatalı olur', () {
+    final w = oturum(Kuran.aralik(0, 6));
+    final e = Eslestirici(w);
+    oku(e, w, _ses(0));
+    final b1 = e.cur;
+    // 2. ayet (الحمد لله رب العالمين): "رب" kelimesinin harekesi değişir (رِبِّ).
+    final k = _ham[1];
+    final rab = k[2].replaceAll('َ', 'ِ');
+    expect(rab != k[2], isTrue, reason: k[2]);
+    oku(e, w, k[0] + k[1] + rab + k[3]);
+    expect(w[b1 + 2].st, KD.hata, reason: _durum(w));
+    final b2 = e.cur;
+    // 3. ayet (الرحمن الرحيم): "الرحمن"daki uzatma (elif) okunmaz.
+    final r = _ham[2];
+    final kisa = r[0].replaceFirst('َا', 'َ');
+    expect(kisa != r[0], isTrue, reason: r[0]);
+    oku(e, w, kisa + r[1]);
+    expect(w[b2].st, KD.hata, reason: _durum(w));
   }, skip: !veriVar);
 
   test('Gürültülü (%4 ses hatası) okumada yanlış hata yazılmaz', () {
@@ -187,21 +229,6 @@ void main() {
     }
     expect(geride / adim <= .1, isTrue, reason: 'geride kalan adım: $geride / $adim');
     expect(_durum(w), 'O' * w.length);
-  }, skip: !veriVar);
-
-  test('Model harekeyi karıştırınca (%12) doğru okuma hata sayılmaz', () {
-    final b = Kuran.ix(67, 1);
-    final w = oturum(Kuran.aralik(b, b + 9));
-    final e = Eslestirici(w);
-    final r = math.Random(5);
-    const hareke = 'َُِ';
-    for (var ai = b; ai <= b + 9; ai++) {
-      final s = _ses(ai).split('').map((c) => hareke.contains(c) && r.nextDouble() < .12 ? hareke[r.nextInt(3)] : c).join();
-      oku(e, w, s);
-    }
-    final d = _durum(w);
-    expect('E'.allMatches(d).length + 'K'.allMatches(d).length, 0, reason: d);
-    expect(e.bitti, isTrue, reason: d);
   }, skip: !veriVar);
 
   test('Başka bir yerden okunan ayet okunmamış yeri açmaz', () {
