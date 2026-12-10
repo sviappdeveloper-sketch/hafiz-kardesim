@@ -394,7 +394,10 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       // Vakıfta son hareke okunmaz; kelime biterken son ses gecikebilir.
       // Tarteel gibi kelime söylenirken açılsın: uzun kelimede sondaki 2-3 ses beklenmez.
       final pay = (uz <= 3 ? 0 : (uz <= 6 ? 1 : (uz <= 10 ? 2 : 3))) + (kesin ? 1 : 0);
-      if (bj >= b - pay && s / uz >= (kesin ? .6 : .66) && dy.isNotEmpty) {
+      // Duyulan kısmında hareke karışması ya da düşen uzatma varsa erken açılmaz:
+      // kelime bitince tamamı değerlendirilir (açılan kelime sonradan değişmez).
+      final suphe = harekeYanlis(a, math.min(b, bj)) >= 1 || medEksik(a, math.min(b, bj)) >= 1;
+      if (!suphe && bj >= b - pay && s / uz >= (kesin ? .6 : .66) && dy.isNotEmpty) {
         oran.add(s / uz);
         unsuz.add(unsuzOran(a, math.min(b, bj)));
         // Söylenmekte olan kelimede (sonu henüz gelmedi) hareke/med kararı verilmez.

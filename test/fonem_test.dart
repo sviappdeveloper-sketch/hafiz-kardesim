@@ -112,12 +112,12 @@ void main() {
     final e = Eslestirici(w);
     oku(e, w, _ses(0) + _ses(1));
     final b2 = e.cur;
-    // 3. ayet... 6. ayet (اهدنا الصراط المستقيم) iki kelimesi yanlış okunur.
+    // 3. ayet... 6. ayet (اهدنا الصراط المستقيم) ilk iki kelimesi yanlış okunur.
     oku(e, w, _ses(2) + _ses(3) + _ses(4));
     final b5 = e.cur;
     expect(b5 > b2, isTrue);
     final k = _ham[5];
-    oku(e, w, 'قَالُوا' + k[1] + 'سَمَااءَ');
+    oku(e, w, 'قَالُوا' + 'سَمَااءَ' + k[2]);
     expect(e.cur, b5, reason: _durum(w));
     expect(_durum(w).substring(b5), '.' * (w.length - b5), reason: _durum(w));
     expect(e.ayetSifirlama, 1);
