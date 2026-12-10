@@ -120,7 +120,8 @@ void main() {
       iz.writeln('$i ${_durum(w).substring(0, 14)}');
     }
     e.fonem(ses, kesin: true);
-    expect(w[b2 + 1].st, KD.hata, reason: '${_durum(w)} ${r[0]} / ${r[1]}\n$iz');
+    final hs = [for (var i = 0; i < 14; i++) '$i:${w[i].st}:${w[i].h}'].join(' | ');
+    expect(w[b2 + 1].st, KD.hata, reason: '${_durum(w)} ${r[0]} / ${r[1]}\n$hs\n$iz');
   }, skip: !veriVar);
 
   test('Uzun ayette tek kelime yanlış okununca doğru sayılmaz (Âyete\'l-kürsî)', () {
@@ -315,7 +316,8 @@ void main() {
       oku(e, w, buf.toString());
     }
     final d = _durum(w);
-    expect('E'.allMatches(d).length + 'K'.allMatches(d).length <= 1, isTrue, reason: d);
+    final hs = [for (var i = 0; i < w.length; i++) if (d[i] == 'E') '$i:${w[i].f}=>${w[i].h} (${w[i - 1].f}|${w[i + 1].f})'].join('\n');
+    expect('E'.allMatches(d).length + 'K'.allMatches(d).length <= 1, isTrue, reason: '$d\n$hs');
     expect(e.bitti, isTrue, reason: d);
   }, skip: !veriVar);
 
