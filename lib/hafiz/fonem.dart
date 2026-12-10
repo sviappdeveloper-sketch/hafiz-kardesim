@@ -384,6 +384,16 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
 
   final tecvid = <bool>[];
   final duydu = <bool>[];
+  // Kelimenin kendi sesleri arasına giren fazladan sesler: başka bir kelime söylendiyse
+  // (الرحيم yerine الرحمن gibi) ortak sesler tutsa da araya giren sesler bunu gösterir.
+  final ekIc = <int>[];
+  int icEk(int a, int b) {
+    var t = 0;
+    for (var z = a + 1; z < b; z++) {
+      t += ekRaw[z];
+    }
+    return t;
+  }
   var ulasilan = gk; // tamamen geçilen kelimeler (metindeki sıra)
   for (var k = gk; k < kac; k++) {
     final a = kBas[k], b = kSon[k];
@@ -394,7 +404,9 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       ek += ekRaw[z];
       if (karsi[z] >= 0) rVar = true;
     }
-    oran.add(toplam(a, b) / math.max(1, b - a));
+    final ie = icEk(a, b);
+    ekIc.add(ie);
+    oran.add(toplam(a, b) / math.max(1, b - a + ie));
     unsuz.add(unsuzOran(a, b));
     final hy = harekeYanlis(a, b);
     tecvid.add(hy >= 2 || (hy >= 1 && b - a <= 5) || medEksik(a, b) >= 1 || harfYanlis(a, b) >= 1);
@@ -417,8 +429,10 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       final suphe = harekeYanlis(a, math.min(b, bj)) >= 1 ||
           medEksik(a, math.min(b, bj)) >= 1 ||
           harfYanlis(a, math.min(b, bj)) >= 1;
-      if (!suphe && bj >= b - pay && s / uz >= (kesin ? .6 : .66) && dy.isNotEmpty) {
-        oran.add(s / uz);
+      if (!suphe && bj >= b - pay && s / (uz + icEk(a, math.min(b, bj))) >= (kesin ? .6 : .66) && dy.isNotEmpty) {
+        final ie = icEk(a, math.min(b, bj));
+        ekIc.add(ie);
+        oran.add(s / (uz + ie));
         unsuz.add(unsuzOran(a, math.min(b, bj)));
         // Söylenmekte olan kelimede (sonu henüz gelmedi) hareke/med kararı verilmez.
         tecvid.add(false);
@@ -441,7 +455,10 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
   // (akıcı okunan) bir kelimenin yarısına yakını duyulduysa ses tanımanın kaçırmasıdır, hata sayılmaz.
   // Başka bir kelime okunduysa benzerlik çok daha düşük kalır ve hata olarak işaretlenir.
   for (var k = 0; k < u; k++) {
-    if (durum[k] != KD.hata || tecvid[k] || oran[k] < .55 || unsuz[k] < .8) continue;
+    // Fazladan ses söylenmediyse (yalnız yutma): kısa kelimede ünsüzlerin yarısı, uzunda çoğu yeter.
+    if (durum[k] != KD.hata || tecvid[k] || ekIc[k] > 0) continue;
+    final uzun = kSon[gk + k] - kBas[gk + k] > 4;
+    if (uzun ? (oran[k] < .45 || unsuz[k] < .75) : unsuz[k] < .5) continue;
     final once = k == 0 ? (gk > 0 ? 1.0 : 0.0) : oran[k - 1];
     final sonra = k + 1 < u ? oran[k + 1] : 0.0;
     if (once >= .75 && sonra >= .75) durum[k] = KD.dogru;
