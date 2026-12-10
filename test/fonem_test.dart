@@ -107,6 +107,44 @@ void main() {
     expect(d2.substring(b5, b5 + 3), 'OEO', reason: d2);
   }, skip: !veriVar);
 
+  test('Benzer ama farklı okunan kelime doğru sayılmaz (الرحيم yerine الرحمن)', () {
+    final w = oturum(Kuran.aralik(0, 6));
+    final e = Eslestirici(w);
+    oku(e, w, _ses(0) + _ses(1));
+    final b2 = e.cur;
+    final r = _ham[2];
+    oku(e, w, r[0] + r[0] + _ses(3));
+    expect(w[b2 + 1].st, KD.hata, reason: '${_durum(w)} ${r[0]} / ${r[1]}');
+  }, skip: !veriVar);
+
+  test('Uzun ayette tek kelime yanlış okununca doğru sayılmaz (Âyete\'l-kürsî)', () {
+    final ai = Kuran.ix(2, 255);
+    final w = oturum([ai]);
+    final e = Eslestirici(w);
+    final k = _ham[ai];
+    // القيوم yerine العظيم okunur.
+    final s = [...k];
+    s[6] = k[k.length - 1];
+    oku(e, w, s.join());
+    expect(w[6].st, KD.hata, reason: '${_durum(w)} ${k[6]} -> ${s[6]}');
+    expect(_durum(w).replaceRange(6, 7, 'O'), 'O' * w.length, reason: _durum(w));
+  }, skip: !veriVar);
+
+  test('Yâsîn: harfi değiştirilen kelime doğru sayılmaz (الحكيم yerine الهكيم)', () {
+    final b = Kuran.ix(36, 1);
+    final w = oturum(Kuran.aralik(b, b + 3));
+    final e = Eslestirici(w);
+    oku(e, w, _ses(b));
+    final b2 = e.cur;
+    final k = _ham[b + 1];
+    final i = k.indexWhere((x) => x.contains('ح'));
+    expect(i >= 0, isTrue, reason: k.join(' '));
+    final s = [...k];
+    s[i] = k[i].replaceFirst('ح', 'ه');
+    oku(e, w, s.join() + _ses(b + 2));
+    expect(w[b2 + i].st, KD.hata, reason: '${_durum(w)} ${k[i]} -> ${s[i]}');
+  }, skip: !veriVar);
+
   test('Bir ayette iki hata olunca açılan kelimeler kapanır, ayet başına dönülür', () {
     final w = oturum(Kuran.aralik(0, 6));
     final e = Eslestirici(w);
@@ -149,14 +187,21 @@ void main() {
     expect(w[b3].st, KD.hata, reason: '${_durum(w)} ${r[0]} -> $kisa');
   }, skip: !veriVar);
 
-  test('Gürültülü (%4 ses hatası) okumada yanlış hata yazılmaz', () {
+  // Ses tanıma bazı sesleri kaçırır ya da araya fazladan ses katar; bunlar hata yazdırmamalı.
+  // (Bir harfin başka harf duyulması artık harf hatası sayılır: kullanıcı isteği.)
+  test('Gürültülü (%4 ses kaybı/fazlası) okumada yanlış hata yazılmaz', () {
     final b = Kuran.ix(36, 1);
     final w = oturum(Kuran.aralik(b, b + 11));
     final e = Eslestirici(w);
     final r = math.Random(7);
     const harfler = 'بتثجحخدذرزسشصضطظعغفقكلمنهوي';
     for (var ai = b; ai <= b + 11; ai++) {
-      final s = _ses(ai).split('').map((c) => r.nextDouble() < .04 ? harfler[r.nextInt(harfler.length)] : c).join();
+      final s = _ses(ai).split('').map((c) {
+        final x = r.nextDouble();
+        if (x < .02) return '';
+        if (x < .04) return c + harfler[r.nextInt(harfler.length)];
+        return c;
+      }).join();
       oku(e, w, s);
     }
     final d = _durum(w);

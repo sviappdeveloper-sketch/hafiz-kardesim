@@ -139,9 +139,8 @@ extension FonemEslestir on Eslestirici {
         k.tecvid = k.st == KD.hata && i - fKok < y.tecvid.length && y.tecvid[i - fKok];
       }
       if (y.son > cur) cur = y.son;
-      for (var i = fKok; i < cur && i < w.length; i++) {
-        if (w[i].end) lafizToleransi(w, w[i].li);
-      }
+      // Ses yolunda lafız toleransı yok: yanlış okunan kelime ayet uzun diye doğru sayılmaz
+      // (ses tanımanın kaçırdığı kısa kelimeler yukarıda ayrıca ele alınır).
     }
     // Bir ayette iki hata: o ayette açılan kelimeler kapanır, okuyucu ayetin başından yeniden okur.
     final li2 = ikiHataliAyet(fKokOnce);
@@ -357,6 +356,16 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     return t;
   }
 
+  // Harf değişikliği: ünsüz bir ses başka bir ünsüz olarak duyuldu (ح yerine ه gibi).
+  // (10 Aralık: kullanıcı harf değiştirerek okudu, doğru sayıldı.)
+  int harfYanlis(int a, int b) {
+    var t = 0;
+    for (var z = a; z < b; z++) {
+      if (karsi[z] >= 0 && esles[z] == 0 && !_hareke(tc[z]) && !_hareke(rc[karsi[z]])) t++;
+    }
+    return t;
+  }
+
   int medEksik(int a, int b) {
     var t = 0;
     for (var z = a + 1; z < b; z++) {
@@ -383,7 +392,7 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     oran.add(toplam(a, b) / math.max(1, b - a));
     unsuz.add(unsuzOran(a, b));
     final hy = harekeYanlis(a, b);
-    tecvid.add(hy >= 2 || (hy >= 1 && b - a <= 5) || medEksik(a, b) >= 1);
+    tecvid.add(hy >= 2 || (hy >= 1 && b - a <= 5) || medEksik(a, b) >= 1 || harfYanlis(a, b) >= 1);
     duydu.add(rVar || ek > 0);
     duyulan.add(duyulanAra(a, b));
     ulasilan = k + 1;
@@ -400,7 +409,9 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       final pay = (uz <= 3 ? 0 : (uz <= 6 ? 1 : (uz <= 10 ? 2 : 3))) + (kesin ? 1 : 0);
       // Duyulan kısmında hareke karışması ya da düşen uzatma varsa erken açılmaz:
       // kelime bitince tamamı değerlendirilir (açılan kelime sonradan değişmez).
-      final suphe = harekeYanlis(a, math.min(b, bj)) >= 1 || medEksik(a, math.min(b, bj)) >= 1;
+      final suphe = harekeYanlis(a, math.min(b, bj)) >= 1 ||
+          medEksik(a, math.min(b, bj)) >= 1 ||
+          harfYanlis(a, math.min(b, bj)) >= 1;
       if (!suphe && bj >= b - pay && s / uz >= (kesin ? .6 : .66) && dy.isNotEmpty) {
         oran.add(s / uz);
         unsuz.add(unsuzOran(a, math.min(b, bj)));
@@ -416,7 +427,8 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
   for (var k = 0; k < u; k++) {
     // Doğru okunan kelime hata sayılmasın: sesin yarıdan fazlası ya da ünsüzlerin neredeyse
     // hepsi tuttuysa (model harekeyi / tecvid uzantısını farklı duydu) doğrudur.
-    final ok = oran[k] >= .55 || (oran[k] >= .4 && unsuz[k] >= .85);
+    // (10 Aralık: yanlış okunan benzer kelime doğru görünüyordu; eşik yükseltildi.)
+    final ok = oran[k] >= .7 || (oran[k] >= .55 && unsuz[k] >= .9);
     // Ünsüzleri doğru olsa da harekesi karışan ya da uzatması yapılmayan kelime hatalıdır.
     durum.add(ok && !tecvid[k] ? KD.dogru : (duydu[k] ? KD.hata : KD.atla));
   }
@@ -424,7 +436,7 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
   // (akıcı okunan) bir kelimenin yarısına yakını duyulduysa ses tanımanın kaçırmasıdır, hata sayılmaz.
   // Başka bir kelime okunduysa benzerlik çok daha düşük kalır ve hata olarak işaretlenir.
   for (var k = 0; k < u; k++) {
-    if (durum[k] != KD.hata || tecvid[k] || oran[k] < .45 || unsuz[k] < .7) continue;
+    if (durum[k] != KD.hata || tecvid[k] || oran[k] < .55 || unsuz[k] < .8) continue;
     final once = k == 0 ? (gk > 0 ? 1.0 : 0.0) : oran[k - 1];
     final sonra = k + 1 < u ? oran[k + 1] : 0.0;
     if (once >= .75 && sonra >= .75) durum[k] = KD.dogru;
@@ -447,7 +459,7 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     // Seri okumada model kısa kelimeleri (و، في، من، ما) art arda yutabilir: önü ve arkası
     // sağlam duyulan en çok 3 kısa kelimelik (toplam ~10 ses) boşluk da okunmuş sayılır.
     final onceSaglam = k == 0 ? gk > 0 : durum[k - 1] == KD.dogru;
-    if (e < u && ((e - k == 1 && harf <= 4) || (onceSaglam && e - k <= 3 && harf <= 10))) {
+    if (e < u && ((e - k == 1 && harf <= 4) || (onceSaglam && e - k <= 2 && harf <= 7))) {
       for (var z = k; z < e; z++) {
         durum[z] = KD.dogru;
       }
