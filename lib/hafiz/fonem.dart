@@ -329,7 +329,12 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
   if (bj > 0 && bj <= gb && n >= 6) {
     final bas = math.max(0, bj - n);
     final son3 = toplam(math.max(0, bj - 3), bj);
-    if (son3 >= 2 && toplam(bas, bj) / math.max(1, bj - bas) >= .6) {
+    var ekSay = 0;
+    for (var z = bas + 1; z <= bj && z <= m; z++) {
+      ekSay += ekRaw[z];
+    }
+    // Duyulanın çoğu bu ayetin sesleriyle tutmalı (başka ayetin benzer sesleri oku oynatmasın).
+    if (son3 >= 2 && toplam(bas, bj) / math.max(1, bj - bas) >= .7 && ekSay <= n * .25) {
       for (var k = 0; k < gk && k < kBas.length; k++) {
         if (kBas[k] < bj && bj <= kSon[k]) {
           geriKonum = g0 + k;
