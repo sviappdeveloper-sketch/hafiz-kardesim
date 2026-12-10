@@ -136,13 +136,14 @@ void main() {
     final k = _ham[1];
     final alemin = k[3].replaceAll('َ', 'ِ');
     expect(alemin != k[3], isTrue, reason: k[3]);
-    oku(e, w, k[0] + k[1] + k[2] + alemin + _ham[2][0]);
+    oku(e, w, k[0] + k[1] + k[2] + alemin + _ses(2));
     expect(w[b1 + 3].st, KD.hata, reason: '${_durum(w)} ${k[3]} -> $alemin');
     // 4. ayet (مالك يوم الدين): "مالك"teki uzatma (elif) hiç okunmaz.
+    // Uzatmanın kısa tutulması (iki elif yerine bir) hata değildir; yalnız tamamen düşmesi.
     final r = _ham[3];
-    final b3 = b1 + _ham[1].length + _ham[2].length;
-    oku(e, w, _ham[2][1]);
-    final kisa = r[0].replaceFirst('َا', 'َ');
+    final b3 = e.cur;
+    expect(b3, b1 + _ham[1].length + _ham[2].length, reason: _durum(w));
+    final kisa = r[0].replaceFirst(RegExp('َا+'), 'َ');
     expect(kisa != r[0], isTrue, reason: r[0]);
     oku(e, w, kisa + r[1] + r[2]);
     expect(w[b3].st, KD.hata, reason: '${_durum(w)} ${r[0]} -> $kisa');
