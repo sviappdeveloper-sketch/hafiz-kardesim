@@ -12,7 +12,11 @@ import '../l10n/l10n.dart';
 
 /// Ana sayfadaki ezan vakitleri kartı: seçilen ilin bugünkü vakitleri ve sıradaki vakte kalan süre.
 class PrayerCard extends StatelessWidget {
-  const PrayerCard({super.key});
+  const PrayerCard({super.key, this.kompakt = false});
+
+  /// Dar görünüm (Hafız Kardeşim ana sayfası): gündem kartı yüksekliğinde tek satır; sıradaki
+  /// vakit ve kalan süre. Dokununca bütün vakitler, Kıble ve il seçimi alttan açılır.
+  final bool kompakt;
 
   @override
   Widget build(BuildContext context) {
@@ -22,29 +26,32 @@ class PrayerCard extends StatelessWidget {
         if (city == null) {
           return OrnateCard(
             onTap: () => pickCity(context),
+            padding: kompakt ? const EdgeInsets.symmetric(horizontal: 14, vertical: 8) : const EdgeInsets.all(18),
             child: Row(children: [
               Icon(Icons.mosque_outlined, color: AppColors.gold, size: 28),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(lt('EZAN VAKİTLERİ'), style: AppText.label()),
-                  const SizedBox(height: 4),
-                  Text(lt('İlinizi seçin, ezan vakitleri burada görünsün.'), style: AppText.body(14)),
+                  SizedBox(height: kompakt ? 2 : 4),
+                  Text(lt('İlinizi seçin, ezan vakitleri burada görünsün.'),
+                      maxLines: kompakt ? 1 : null, overflow: kompakt ? TextOverflow.ellipsis : null, style: AppText.body(14)),
                 ]),
               ),
               Icon(Icons.chevron_right, color: AppColors.muted),
             ]),
           );
         }
-        return _PrayerTimes(key: ValueKey(city), city: city);
+        return _PrayerTimes(key: ValueKey(city), city: city, kompakt: kompakt);
       },
     );
   }
 }
 
 class _PrayerTimes extends StatefulWidget {
-  const _PrayerTimes({super.key, required this.city});
+  const _PrayerTimes({super.key, required this.city, this.kompakt = false});
   final String city;
+  final bool kompakt;
 
   @override
   State<_PrayerTimes> createState() => _PrayerTimesState();
@@ -158,6 +165,39 @@ class _PrayerTimesState extends State<_PrayerTimes> {
     }
     for (var i = 0; i < 6; i++) {
       if (!today.times[i].isAfter(now)) current = i;
+    }
+
+    if (widget.kompakt) {
+      return OrnateCard(
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          backgroundColor: AppColors.ink,
+          showDragHandle: true,
+          builder: (_) => const SafeArea(child: Padding(padding: EdgeInsets.fromLTRB(12, 0, 12, 12), child: PrayerCard())),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(children: [
+          Icon(Icons.mosque_outlined, color: AppColors.goldLight, size: 26),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(next != null ? lt('{0} vaktine', [nextName]) : lt('EZAN VAKİTLERİ'),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(12.5, color: AppColors.muted, height: 1.25)),
+              if (next != null)
+                FittedBox(
+                  alignment: Alignment.centerLeft,
+                  fit: BoxFit.scaleDown,
+                  child: Text(_left(next.difference(now)), style: AppText.number(20, color: AppColors.goldLight)),
+                ),
+            ]),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (next != null) Text(_hm(next), style: AppText.number(15, color: AppColors.ivory)),
+            Text(widget.city, maxLines: 1, style: AppText.body(11.5, color: AppColors.muted, weight: FontWeight.w600)),
+          ]),
+          Icon(Icons.chevron_right, color: AppColors.muted),
+        ]),
+      );
     }
 
     return OrnateCard(

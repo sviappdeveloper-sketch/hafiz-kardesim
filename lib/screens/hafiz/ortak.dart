@@ -164,7 +164,14 @@ class MushafGorunum extends StatefulWidget {
     this.onTap,
     this.bosCerceve = false,
     this.ayetSiniri,
+    this.konum,
+    this.onDoubleTap,
   });
+  /// Açılmış bir kelimeye iki kez dokunma (Ezber Oku: o ayetten yeniden oku).
+  final void Function(int i)? onDoubleTap;
+  /// Okuyucunun şu an okuduğu kelime: yeşil görünür ve altında hafif saydam bir
+  /// takip oku durur. Açılmış ayetler tekrar edilince ok geri gelir, okudukça ilerler. null: ok yok.
+  final int? konum;
   /// Bu sıradan sonraki ayetler (okumaya devam için eklenenler) henüz gösterilmez.
   final int? ayetSiniri;
   /// Boş sayfada da sıradaki kelimenin çerçevesi gösterilsin mi (Kardeşime Dinlet'te işaretleyen için).
@@ -183,6 +190,8 @@ class MushafGorunum extends StatefulWidget {
   static Color get vurgu => _b ? const Color(0xFF8A6A1E) : AppColors.gold;
   static Color get soluk => _b ? const Color(0xFF7A808A) : AppColors.muted;
   static Color get kutu => _b ? const Color(0xFFE6E8EC) : AppColors.inkLine;
+  /// Okunan kelimenin rengi (kullanıcı isteğiyle yeşil ton) ve takip oku.
+  static Color get okunanRenk => _b ? const Color(0xFF17975A) : const Color(0xFF5FD38F);
   static Color renk(int st) => !_b
       ? durumRengi(st)
       : switch (st) {
@@ -246,6 +255,31 @@ class _MushafGorunumState extends State<MushafGorunum> {
   /// Çizilen sayfa sayısı (uzun bölümlerde kare kare artar).
   int _gosterilen = 0;
   Timer? _ekleT;
+  /// Takip okunun yeri: okunan kelimenin bu görünüm içindeki dikdörtgeni.
+  final _yigin = GlobalKey();
+  Rect? _okYer;
+  bool _okBakiliyor = false;
+
+  /// Çizimden sonra okunan kelimenin yerini ölçer; değiştiyse ok oraya kayar.
+  void _okuYerlestir() {
+    if (_okBakiliyor) return;
+    _okBakiliyor = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _okBakiliyor = false;
+      if (!mounted) return;
+      final k = widget.konum;
+      Rect? yeni;
+      if (k != null && k >= 0 && k < widget.anahtarlar.length) {
+        final ro = widget.anahtarlar[k].currentContext?.findRenderObject();
+        final yo = _yigin.currentContext?.findRenderObject();
+        if (ro is RenderBox && yo is RenderBox && ro.attached && yo.attached && ro.hasSize) {
+          final p = ro.localToGlobal(Offset.zero, ancestor: yo);
+          yeni = p & ro.size;
+        }
+      }
+      if (yeni != _okYer) setState(() => _okYer = yeni);
+    });
+  }
 
   @override
   void initState() {
@@ -291,12 +325,12 @@ class _MushafGorunumState extends State<MushafGorunum> {
     final onbellek = _onbellekler[w] ??= {};
     final mushaf = HfAyar.mushaf;
     // Bütün kelimeleri etkileyen ayarlar: biri değişince hepsi yeniden çizilir.
-    final ortak = Object.hash(fs, gizle, _b, hepsiAcik, widget.bosCerceve, HfAyar.font, widget.onTap == null, mushaf);
+    final ortak = Object.hash(fs, gizle, _b, hepsiAcik, widget.bosCerceve, HfAyar.font, widget.onTap == null, widget.onDoubleTap == null, mushaf);
 
     // Değişmeyen kelimeler yeniden çizilmez/ölçülmez: uzun bölümlerde (cüz) de yazı sesle anında gelir.
     Widget kelimeW(int i) {
       final k = w[i];
-      final imza = Object.hash(k.st, i == cur, ortak, k.pm);
+      final imza = Object.hash(k.st, i == cur, i == widget.konum, ortak, k.pm);
       final o = onbellek[i];
       if (o != null && o.$1 == imza) return o.$2;
       final y = KeyedSubtree(key: widget.anahtarlar[i], child: _kelime(i, k, fs, mushaf));
@@ -313,14 +347,15 @@ class _MushafGorunumState extends State<MushafGorunum> {
       if (on != null && on.$1 == imzaN) return on.$2;
       final n = Kuran.a[k.ai].n;
       final Widget y = mushaf
-          ? _ayetGulu(n, fs, gorunur ? vurgu : (gizle == 'iz' ? kutu : Colors.transparent), gorunur)
+          // Gizli sayfada da (Tarteel gibi) ayet gülleri numarasıyla silik durur: sayfanın iskeleti görünür.
+          ? _ayetGulu(n, fs, gorunur ? vurgu : soluk.withValues(alpha: .45), true, gorunur ? yazi : soluk.withValues(alpha: .8))
           : Text('﴿${arapRakam(n)}﴾', style: arapYazi(fs * .8, color: gorunur ? vurgu : Colors.transparent));
       onbellek[-1 - i] = (imzaN, y);
       return y;
     }
 
     if (mushaf) {
-      return LayoutBuilder(builder: (context, c) => _sayfalar(context, c.maxWidth, fs, kelimeW, ayetNoW));
+      return _okla(LayoutBuilder(builder: (context, c) => _sayfalar(context, c.maxWidth, fs, kelimeW, ayetNoW)), fs);
     }
 
     final bloklar = <Widget>[];
@@ -363,7 +398,35 @@ class _MushafGorunumState extends State<MushafGorunum> {
       if (k.end && parca.length > 120) kapat();
     }
     kapat();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: bloklar);
+    return _okla(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: bloklar), fs);
+  }
+
+  /// Görünümün üstüne takip okunu ekler: okunan kelimenin hemen altında, hafif saydam, yukarıyı
+  /// gösteren küçük bir ok. Harflerin üstüne çizilmez; kelimeden kelimeye yumuşakça kayar.
+  Widget _okla(Widget icerik, double fs) {
+    if (widget.konum == null) {
+      _okYer = null;
+      return icerik;
+    }
+    _okuYerlestir();
+    final r = _okYer;
+    final boy = (fs * .5).clamp(10.0, 22.0);
+    return Stack(key: _yigin, fit: StackFit.passthrough, clipBehavior: Clip.none, children: [
+      icerik,
+      if (r != null)
+        AnimatedPositioned(
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          left: r.center.dx - boy / 2,
+          // Kelime kutusunun alt payına (satır aralığı) oturur: alttaki satırın harflerine değmez.
+          top: r.bottom - boy * .95,
+          width: boy,
+          height: boy,
+          child: IgnorePointer(
+            child: CustomPaint(painter: _OkBoyasi(MushafGorunum.okunanRenk.withValues(alpha: .45))),
+          ),
+        ),
+    ]);
   }
 
   Widget _bolumEtiketi(Ayet a) => Padding(
@@ -618,7 +681,7 @@ class _MushafGorunumState extends State<MushafGorunum> {
   }
 
   /// Ayet sonu gülü: halka içinde ayet numarası.
-  Widget _ayetGulu(int n, double fs, Color c, bool rakam) {
+  Widget _ayetGulu(int n, double fs, Color c, bool rakam, [Color? rakamRengi]) {
     final r = fs * 1.15;
     return SizedBox(
       width: r,
@@ -635,7 +698,7 @@ class _MushafGorunumState extends State<MushafGorunum> {
           decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: c.withValues(alpha: .5), width: .6)),
           child: Text(rakam ? arapRakam(n) : '',
               textScaler: TextScaler.noScaling,
-              style: AppText.body(fs * (n > 99 ? .32 : .4), color: yazi, weight: FontWeight.w700, height: 1)),
+              style: AppText.body(fs * (n > 99 ? .32 : .4), color: rakamRengi ?? yazi, weight: FontWeight.w700, height: 1)),
         ),
       ),
     );
@@ -646,7 +709,11 @@ class _MushafGorunumState extends State<MushafGorunum> {
     final gizli = k.st == KD.gizli && !hepsiAcik && k.ai != 0;
     final simdiki = i == cur;
     final isaret = mushaf && !gizli ? MushafGorunum.vurguRengi(k.st) : null;
-    final renk = k.st == KD.gizli
+    // Okunan kelime yeşil görünür (hata / ipucu işaretli değilse).
+    final okunuyor = i == widget.konum && !gizli && k.st == KD.dogru;
+    final renk = okunuyor
+        ? MushafGorunum.okunanRenk
+        : k.st == KD.gizli
         ? (hepsiAcik ? yazi.withValues(alpha: .55) : yazi)
         : (mushaf ? yazi : MushafGorunum.renk(k.st));
     final st = arapYazi(fs, color: renk);
@@ -700,8 +767,10 @@ class _MushafGorunumState extends State<MushafGorunum> {
     }
     final cerceve = simdiki && (widget.bosCerceve || !(gizli && (gizle == 'bos' || gizle == 'iz')));
     final onTap = widget.onTap;
+    final onCift = widget.onDoubleTap;
     return GestureDetector(
       onTap: onTap == null ? null : () => onTap(i),
+      onDoubleTap: onCift == null || k.st == KD.gizli ? null : () => onCift(i),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -722,6 +791,24 @@ class _MushafGorunumState extends State<MushafGorunum> {
       ),
     );
   }
+}
+
+/// Takip oku: yukarıyı gösteren yumuşak köşeli küçük üçgen.
+class _OkBoyasi extends CustomPainter {
+  _OkBoyasi(this.renk);
+  final Color renk;
+  @override
+  void paint(Canvas canvas, Size s) {
+    final p = Path()
+      ..moveTo(s.width / 2, 0)
+      ..lineTo(s.width, s.height * .8)
+      ..quadraticBezierTo(s.width / 2, s.height * .6, 0, s.height * .8)
+      ..close();
+    canvas.drawPath(p, Paint()..color = renk);
+  }
+
+  @override
+  bool shouldRepaint(_OkBoyasi o) => o.renk != renk;
 }
 
 /// Sayfa taslağı: sayfalar ve her kelimenin hangi sayfada olduğu.

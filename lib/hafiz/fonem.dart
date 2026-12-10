@@ -87,7 +87,14 @@ extension FonemEslestir on Eslestirici {
   /// Yeni açılan (önceden gizli olan) kelimelerin dizinleri döner.
   List<int> fonem(String duyulan, {required bool kesin}) {
     final yeni = <int>[];
+    if (sesiAt) {
+      sesiAt = false;
+      fKok = cur;
+      fOff = kesin ? 0 : Fonem.sade(duyulan).length;
+      return yeni;
+    }
     if (fKok > cur) fKok = cur;
+    final fKokOnce = fKok;
     final tum = Fonem.sade(duyulan);
     if (fOff > tum.length) fOff = tum.length;
     final r = tum.substring(fOff);
@@ -104,7 +111,8 @@ extension FonemEslestir on Eslestirici {
     // ~60 sese bakılır. Bu kuyruk ileride sağlamca oturursa oraya geçilir; aradaki kısa kısım
     // okunmuş sayılır. Seri (hadr) okumada nefes alınmadığı için bölüm kapanmaz; bu yüzden gerekli.
     var kuyrukBas = -1;
-    if (!kesin && y.son <= fKok && r.length >= 90) {
+    // (Takılma şikâyeti üzerine daha erken: ~75 ses, eskiden 90.)
+    if (!kesin && y.son <= fKok && r.length >= 75) {
       final k = r.length - 60;
       final y2 = fonemHizala(r.substring(k), w, fKok, kesin: false, kuyruk: true);
       if (y2.son > fKok) {
@@ -120,6 +128,13 @@ extension FonemEslestir on Eslestirici {
         fDuzelen++;
       }
     }
+    // Takip oku: ileride kelime açıldıysa son açılan kelimede, açılmış bir yer tekrar ediliyorsa
+    // okuyucunun o an okuduğu (geride kalan) kelimede durur.
+    if (y.son > fKok) {
+      konum = y.son - 1;
+    } else if (y.geri >= 0) {
+      konum = y.geri;
+    }
     if (y.son > fKok) {
       for (var i = fKok; i < y.son; i++) {
         final k = w[i];
@@ -127,11 +142,19 @@ extension FonemEslestir on Eslestirici {
         if (k.st == KD.gizli) yeni.add(i);
         k.st = y.durum[i - fKok];
         k.h = y.duyulan[i - fKok];
+        k.tecvid = k.st == KD.hata && i - fKok < y.tecvid.length && y.tecvid[i - fKok];
       }
       if (y.son > cur) cur = y.son;
-      for (var i = fKok; i < cur && i < w.length; i++) {
-        if (w[i].end) lafizToleransi(w, w[i].li);
-      }
+      // Ses yolunda lafız toleransı yok: yanlış okunan kelime ayet uzun diye doğru sayılmaz
+      // (ses tanımanın kaçırdığı kısa kelimeler yukarıda ayrıca ele alınır).
+    }
+    // Bir ayette iki hata: o ayette açılan kelimeler kapanır, okuyucu ayetin başından yeniden okur.
+    final li2 = ikiHataliAyet(fKokOnce);
+    if (li2 >= 0) {
+      ayetiBastan(li2);
+      // Bu bölümde duyulan ses yeniden hizalanmaz (yanlış okuma yeniden açmasın).
+      fOff = kesin ? 0 : tum.length;
+      return yeni;
     }
     if (kesin) {
       fKok = cur;
@@ -151,7 +174,9 @@ extension FonemEslestir on Eslestirici {
 }
 
 class FonemYolu {
-  FonemYolu(this.son, this.durum, this.duyulan, this.sabitKelime, this.sabitR, this.duzelt, [this.rAcik = 0]);
+  FonemYolu(this.son, this.durum, this.duyulan, this.sabitKelime, this.sabitR, this.duzelt, [this.rAcik = 0, this.geri = -1]);
+  /// Ses geride (zaten açılmış) bir yere oturduysa okuyucunun o an okuduğu kelime; yoksa -1.
+  final int geri;
   /// Duyulanın açılan son kelimeye kadar işlenen kısmı (harf sayısı).
   final int rAcik;
   /// Bu kelimeye kadar (hariç) açılır.
@@ -162,6 +187,9 @@ class FonemYolu {
   final int sabitKelime, sabitR;
   /// Geride (zaten açılmış) olup okuyucunun tekrar ederek doğru okuduğu kelimeler: hatası düzelir.
   final List<int> duzelt;
+  /// Hareke ya da med (uzatma) hatası yüzünden hatalı sayılan kelimeler (durum ile aynı sırada).
+  /// Lafız toleransı bunları doğruya çevirmez.
+  List<bool> tecvid = const [];
 }
 
 /// Geri bağlam: kökten önceki (okunmuş) ~160 ses. Okuyucu ayeti tekrar edince ya da geri dönüp
@@ -180,8 +208,11 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     return f;
   }
 
+  // Geri bağlam yalnız son okunan ayetin içindedir: ses başka (önceki) ayetlerde aranmaz.
+  // (Kullanıcı: "En son hangi ayette kaldıysa ifade edilen sesi o ayet dışında arama.")
+  final sonAyet = kok > 0 && kok - 1 < w.length ? w[kok - 1].li : -1;
   var g0 = kok, geri = 0;
-  while (g0 > 0 && geri + fon(g0 - 1).length <= _geriSes) {
+  while (g0 > 0 && w[g0 - 1].li == sonAyet && geri + fon(g0 - 1).length <= _geriSes) {
     g0--;
     geri += fon(g0).length;
   }
@@ -220,7 +251,8 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     g[row] = 1;
     for (var j = 1; j <= m; j++) {
       final tj = tc[j - 1];
-      final deg = ri == tj ? 0.0 : (_hareke(ri) && _hareke(tj) ? .5 : 1.0);
+      // Hareke karışması (üstün yerine esre gibi) artık neredeyse tam hata kadar pahalı.
+      final deg = ri == tj ? 0.0 : (_hareke(ri) && _hareke(tj) ? .8 : 1.0);
       var en = d[prev + j - 1] + deg, yon = 0;
       final a = d[prev + j] + ekle;
       if (a < en) {
@@ -254,7 +286,7 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       if (rc[i - 1] == tc[j - 1]) {
         esles[j - 1] = 1;
       } else if (_hareke(rc[i - 1]) && _hareke(tc[j - 1])) {
-        esles[j - 1] = .5;
+        esles[j - 1] = .25;
       }
       i--;
       j--;
@@ -291,6 +323,27 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     if (b > bj) break;
     if (b > a && toplam(a, b) / (b - a) >= .75) duzelt.add(g0 + k);
   }
+  // Tekrar: duyulanın sonu geri bağlamda (açılmış ayetlerde) kaldıysa okuyucunun o an okuduğu
+  // kelime. Yalnız yeterince ses duyulup iyi eşleştiyse (gürültü takip okunu oynatmasın).
+  var geriKonum = -1;
+  if (bj > 0 && bj <= gb && n >= 6) {
+    final bas = math.max(0, bj - n);
+    final son3 = toplam(math.max(0, bj - 3), bj);
+    var ekSay = 0;
+    for (var z = bas; z <= bj && z <= m; z++) {
+      ekSay += ekRaw[z];
+    }
+    // Duyulanın çoğu bu ayetin sesleriyle tutmalı (başka ayetin benzer sesleri oku oynatmasın).
+    // Oran duyulanın tamamına göre: yalnız sondaki birkaç sesin tutması yetmez.
+    if (son3 >= 2 && toplam(bas, bj) / n >= .7 && ekSay <= n * .25) {
+      for (var k = 0; k < gk && k < kBas.length; k++) {
+        if (kBas[k] < bj && bj <= kSon[k]) {
+          geriKonum = g0 + k;
+          break;
+        }
+      }
+    }
+  }
   // İleri: kökten itibaren kelime kelime değerlendirme.
   final kac = kBas.length;
   final durum = <int>[], duyulan = <String>[];
@@ -308,7 +361,54 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     return t == 0 ? 1 : ok / t;
   }
 
+  // Hareke ve med (uzatma) dikkati: kelimedeki hareke karışmaları ve okunmayan uzatmalar.
+  // Med, kendi harekesinden sonra gelen uzun ünlüdür (ا و ي); duyulmadıysa uzatma yapılmamıştır.
+  int harekeYanlis(int a, int b) {
+    var t = 0;
+    for (var z = a; z < b; z++) {
+      if (esles[z] > 0 && esles[z] < 1) t++;
+    }
+    return t;
+  }
+
+  // Harf değişikliği: ünsüz bir ses başka bir ünsüz olarak duyuldu (ح yerine ه gibi).
+  // (10 Aralık: kullanıcı harf değiştirerek okudu, doğru sayıldı.)
+  int harfYanlis(int a, int b) {
+    var t = 0;
+    for (var z = a; z < b; z++) {
+      if (karsi[z] < 0 || esles[z] != 0 || _hareke(tc[z]) || _hareke(rc[karsi[z]])) continue;
+      // Yalnız iki yanı tutan tek harf: kayan hizalamanın (ör. yutulan komşu kelime) yanlış
+      // eşleşmeleri harf hatası sayılmaz.
+      final once = z == 0 || esles[z - 1] > 0;
+      final sonra = z + 1 >= m || esles[z + 1] > 0;
+      if (once && sonra) t++;
+    }
+    return t;
+  }
+
+  int medEksik(int a, int b) {
+    var t = 0;
+    for (var z = a + 1; z < b; z++) {
+      final c = tc[z], h = tc[z - 1];
+      // Üstün + elif, ötre + vav, esre + ye (cezmli vav/ye med değildir: قَوم).
+      final med = (c == 0x627 && h == 0x64E) || (c == 0x648 && h == 0x64F) || (c == 0x64A && h == 0x650);
+      if (med && karsi[z] < 0 && karsi[z - 1] >= 0) t++;
+    }
+    return t;
+  }
+
+  final tecvid = <bool>[];
   final duydu = <bool>[];
+  // Kelimenin kendi sesleri arasına giren fazladan sesler: başka bir kelime söylendiyse
+  // (الرحيم yerine الرحمن gibi) ortak sesler tutsa da araya giren sesler bunu gösterir.
+  final ekIc = <int>[];
+  int icEk(int a, int b) {
+    var t = 0;
+    for (var z = a + 1; z < b; z++) {
+      t += ekRaw[z];
+    }
+    return t;
+  }
   var ulasilan = gk; // tamamen geçilen kelimeler (metindeki sıra)
   for (var k = gk; k < kac; k++) {
     final a = kBas[k], b = kSon[k];
@@ -319,8 +419,12 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       ek += ekRaw[z];
       if (karsi[z] >= 0) rVar = true;
     }
-    oran.add(toplam(a, b) / math.max(1, b - a));
+    final ie = icEk(a, b);
+    ekIc.add(ie);
+    oran.add(toplam(a, b) / math.max(1, b - a + ie));
     unsuz.add(unsuzOran(a, b));
+    final hy = harekeYanlis(a, b);
+    tecvid.add(hy >= 2 || (hy >= 1 && b - a <= 5) || medEksik(a, b) >= 1 || harfYanlis(a, b) >= 1);
     duydu.add(rVar || ek > 0);
     duyulan.add(duyulanAra(a, b));
     ulasilan = k + 1;
@@ -333,10 +437,20 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       final s = toplam(a, bj);
       final dy = duyulanAra(a, bj);
       // Vakıfta son hareke okunmaz; kelime biterken son ses gecikebilir.
-      final pay = (uz <= 3 ? 0 : (uz <= 8 ? 1 : 2)) + (kesin ? 1 : 0);
-      if (bj >= b - pay && s / uz >= (kesin ? .6 : .72) && dy.isNotEmpty) {
-        oran.add(s / uz);
+      // Tarteel gibi kelime söylenirken açılsın: uzun kelimede sondaki 2-3 ses beklenmez.
+      final pay = (uz <= 3 ? 0 : (uz <= 6 ? 1 : (uz <= 10 ? 2 : 3))) + (kesin ? 1 : 0);
+      // Duyulan kısmında hareke karışması ya da düşen uzatma varsa erken açılmaz:
+      // kelime bitince tamamı değerlendirilir (açılan kelime sonradan değişmez).
+      final suphe = harekeYanlis(a, math.min(b, bj)) >= 1 ||
+          medEksik(a, math.min(b, bj)) >= 1 ||
+          harfYanlis(a, math.min(b, bj)) >= 1;
+      if (!suphe && bj >= b - pay && s / (uz + icEk(a, math.min(b, bj))) >= (kesin ? .6 : .66) && dy.isNotEmpty) {
+        final ie = icEk(a, math.min(b, bj));
+        ekIc.add(ie);
+        oran.add(s / (uz + ie));
         unsuz.add(unsuzOran(a, math.min(b, bj)));
+        // Söylenmekte olan kelimede (sonu henüz gelmedi) hareke/med kararı verilmez.
+        tecvid.add(false);
         duydu.add(true);
         duyulan.add(dy);
         ulasilan = k + 1;
@@ -345,13 +459,21 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
   }
   final u = ulasilan - gk;
   for (var k = 0; k < u; k++) {
-    durum.add(oran[k] >= .6 ? KD.dogru : (duydu[k] ? KD.hata : KD.atla));
+    // Doğru okunan kelime hata sayılmasın: sesin yarıdan fazlası ya da ünsüzlerin neredeyse
+    // hepsi tuttuysa (model harekeyi / tecvid uzantısını farklı duydu) doğrudur.
+    // (10 Aralık: yanlış okunan benzer kelime doğru görünüyordu; eşik yükseltildi.)
+    final ok = oran[k] >= .7 || (oran[k] >= .55 && unsuz[k] >= .9);
+    // Ünsüzleri doğru olsa da harekesi karışan ya da uzatması yapılmayan kelime hatalıdır.
+    durum.add(ok && !tecvid[k] ? KD.dogru : (duydu[k] ? KD.hata : KD.atla));
   }
   // Seri (hadr) okuma: hızlı okunan kelimede model sesleri yutar. İki yanı sağlam duyulan
   // (akıcı okunan) bir kelimenin yarısına yakını duyulduysa ses tanımanın kaçırmasıdır, hata sayılmaz.
   // Başka bir kelime okunduysa benzerlik çok daha düşük kalır ve hata olarak işaretlenir.
   for (var k = 0; k < u; k++) {
-    if (durum[k] != KD.hata || oran[k] < .5 || unsuz[k] < .75) continue;
+    // Fazladan ses söylenmediyse (yalnız yutma): kısa kelimede ünsüzlerin yarısı, uzunda çoğu yeter.
+    if (durum[k] != KD.hata || tecvid[k] || ekIc[k] > 0) continue;
+    final uzun = kSon[gk + k] - kBas[gk + k] > 4;
+    if (uzun ? (oran[k] < .45 || unsuz[k] < .75) : unsuz[k] < .5) continue;
     final once = k == 0 ? (gk > 0 ? 1.0 : 0.0) : oran[k - 1];
     final sonra = k + 1 < u ? oran[k + 1] : 0.0;
     if (once >= .75 && sonra >= .75) durum[k] = KD.dogru;
@@ -374,7 +496,7 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     // Seri okumada model kısa kelimeleri (و، في، من، ما) art arda yutabilir: önü ve arkası
     // sağlam duyulan en çok 3 kısa kelimelik (toplam ~10 ses) boşluk da okunmuş sayılır.
     final onceSaglam = k == 0 ? gk > 0 : durum[k - 1] == KD.dogru;
-    if (e < u && ((e - k == 1 && harf <= 4) || (onceSaglam && e - k <= 3 && harf <= 10))) {
+    if (e < u && ((e - k == 1 && harf <= 4) || (onceSaglam && e - k <= 2 && harf <= 7))) {
       for (var z = k; z < e; z++) {
         durum[z] = KD.dogru;
       }
@@ -404,9 +526,23 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
     final mt = toplam(fs, bj);
     final q = mt / math.max(1, bj - fs);
     final atlama = fs - gb > 12;
+    // Hata olunca yalnız o ayetin içinde aranır: okunmamış yer atlanarak başka bir ayete
+    // (oradaki benzer kelimelere) geçilmez. Ayet sınırını aşan ancak ses tanımanın kaçırdığı
+    // birkaç kısa ses (en çok ~10) olabilir.
+    var fk = gk;
+    while (fk + 1 < kBas.length && kBas[fk + 1] <= fs) {
+      fk++;
+    }
+    final inisAyet = g0 + fk < w.length ? w[g0 + fk].li : -1;
+    final kokAyet = kok < w.length ? w[kok].li : -1;
+    // Yalnız okunan ayetin kalanı (ses tanımanın kaçırdığı en çok ~10 ses) geçilip hemen sonraki
+    // ayete inilebilir; daha uzağa hiç gidilmez.
+    final baskaAyet = kok < w.length &&
+        inisAyet != kokAyet &&
+        (fs - gb > 10 || inisAyet > kokAyet + 1 || inisAyet < kokAyet);
     // Uzun ve güçlü eşleşmede (seri okuma) eşik biraz düşer: yutulan sesler takılma yapmasın.
-    final esik = kesin ? .5 : (mt >= 24 ? .52 : .6);
-    if (q < esik || (atlama && (q < .75 || mt < 12))) acik = 0;
+    final esik = kesin ? .5 : (mt >= 24 ? .5 : .56);
+    if (q < esik || baskaAyet || (atlama && (q < .75 || mt < 12))) acik = 0;
   }
   // Temkin: ara sonuçta hatalı/atlandı görünen kelimede durulur; ardından en az iki kelime
   // sağlam duyulmadıkça karar verilmez (okuyucu cümleyi bitirince ya da devam edince verilir).
@@ -417,7 +553,8 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       for (var q = z + 1; q < acik && durum[q] == KD.dogru; q++) {
         saglam++;
       }
-      if (saglam < 2) {
+      // Gecikmesin diye: kelime yarıya yakın duyulduysa ardından bir sağlam kelime yeter.
+      if (saglam < (oran[z] >= .4 ? 1 : 2)) {
         acik = z;
         break;
       }
@@ -444,5 +581,7 @@ FonemYolu fonemHizala(String r, List<Kelime> w, int kok, {required bool kesin, b
       if (karsi[q] + 1 > rAcik) rAcik = karsi[q] + 1;
     }
   }
-  return FonemYolu(kok + acik, durum.sublist(0, acik), duyulan.sublist(0, acik), sabitKelime, sabitR, duzelt, rAcik);
+  return FonemYolu(kok + acik, durum.sublist(0, acik), duyulan.sublist(0, acik), sabitKelime, sabitR, duzelt, rAcik,
+      acik > 0 ? -1 : geriKonum)
+    ..tecvid = tecvid.sublist(0, math.min(acik, tecvid.length));
 }

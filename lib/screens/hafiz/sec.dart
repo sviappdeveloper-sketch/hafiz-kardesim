@@ -195,15 +195,104 @@ class _SecEkraniState extends State<SecEkrani> {
           const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('–')),
           Expanded(child: _sayfaAlan(_p2, (v) => setState(() => _p2 = v < _p1 ? _p1 : v))),
         ]),
+        ekAlt: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('Sayı kutusuna dokunup sayfa numarasını yazabilirsin.',
+              textAlign: TextAlign.center, style: AppText.body(12, color: AppColors.muted)),
+        ),
       ),
     ]);
   }
 
   Widget _sayfaAlan(int v, ValueChanged<int> f) => Row(children: [
         IconButton(onPressed: v > 1 ? () => f(v - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
-        Expanded(child: Text('$v', textAlign: TextAlign.center, style: AppText.number(20))),
+        // Sayfa numarası elle de yazılabilir (dokun, numarayı yaz).
+        Expanded(child: _SayfaGiris(deger: v, onChanged: f)),
         IconButton(onPressed: v < 604 ? () => f(v + 1) : null, icon: const Icon(Icons.add_circle_outline)),
       ]);
+}
+
+/// Elle sayfa numarası girişi (1–604). Eksi / artı düğmeleriyle değişince yazı da güncellenir.
+class _SayfaGiris extends StatefulWidget {
+  const _SayfaGiris({required this.deger, required this.onChanged});
+  final int deger;
+  final ValueChanged<int> onChanged;
+  @override
+  State<_SayfaGiris> createState() => _SayfaGirisState();
+}
+
+class _SayfaGirisState extends State<_SayfaGiris> {
+  late final _c = TextEditingController(text: '${widget.deger}');
+  final _odak = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _odak.addListener(() {
+      if (_odak.hasFocus) {
+        _c.selection = TextSelection(baseOffset: 0, extentOffset: _c.text.length);
+      } else {
+        _uygula();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(_SayfaGiris old) {
+    super.didUpdateWidget(old);
+    if (!_odak.hasFocus && _c.text != '${widget.deger}') _c.text = '${widget.deger}';
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _odak.dispose();
+    super.dispose();
+  }
+
+  void _uygula() {
+    final v = int.tryParse(_c.text.trim());
+    if (v == null) {
+      _c.text = '${widget.deger}';
+      return;
+    }
+    final d = v.clamp(1, 604);
+    _c.text = '$d';
+    if (d != widget.deger) widget.onChanged(d);
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: _c,
+        focusNode: _odak,
+        textAlign: TextAlign.center,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        textInputAction: TextInputAction.done,
+        maxLength: 3,
+        style: AppText.number(20),
+        // Kutulu ve kalem simgeli: dokunup elle yazılabildiği belli olsun.
+        decoration: InputDecoration(
+          counterText: '',
+          isDense: true,
+          hintText: 'Sayfa',
+          filled: true,
+          fillColor: AppColors.inkDeep.withValues(alpha: .55),
+          contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          suffixIcon: Icon(Icons.edit_outlined, size: 16, color: AppColors.goldLight),
+          suffixIconConstraints: const BoxConstraints(minWidth: 22, minHeight: 16),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: AppColors.gold.withValues(alpha: .6)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: AppColors.goldLight, width: 1.6),
+          ),
+        ),
+        onSubmitted: (_) => _uygula(),
+        onTapOutside: (_) => _odak.unfocus(),
+      );
 }
 
 /// Ayrıntı sayfasının yol adı: seçimden sonra listeyle birlikte kapatmak için.
@@ -217,13 +306,14 @@ void secimiKapat(BuildContext c) {
 }
 
 /// Seçilen bölümün kartı: başlık, ek ayarlar, gizleme ve başlat düğmesi.
-Widget baslaKarti(SecEkrani ust, BuildContext context, String baslik, String alt, List<int> l, {Widget? ek}) => OrnateCard(
+Widget baslaKarti(SecEkrani ust, BuildContext context, String baslik, String alt, List<int> l, {Widget? ek, Widget? ekAlt}) => OrnateCard(
       highlight: true,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(baslik, style: AppText.display(20)),
         Text(alt, style: AppText.body(13, color: AppColors.muted)),
         if (ek != null) ...[const SizedBox(height: 10), ek],
+        if (ekAlt != null) ekAlt,
         if (ust.gizlemeSor) ...[
           const SizedBox(height: 12),
           Text('AYETLER NASIL GİZLENSİN?', style: AppText.label()),

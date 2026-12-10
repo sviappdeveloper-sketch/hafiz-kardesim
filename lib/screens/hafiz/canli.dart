@@ -601,14 +601,19 @@ class _CanliEkraniState extends State<CanliEkrani> {
           if (!mounted || _e == null || _durdu) return;
           final e = _e!;
           final eski = [for (final k in _w!) k.st];
+          final konumOnce = e.konum;
+          final sifirOnce = e.ayetSifirlama;
           e.fonem(duyulan, kesin: kesin);
+          if (e.ayetSifirlama != sifirOnce) showSnack(context, 'İki hata oldu. Ayeti baştan oku.');
+          // Tekrar edilen yere takip oku gelsin.
+          if (e.konum != konumOnce) setState(() {});
           final d = <int>[];
           for (var i = 0; i < _w!.length; i++) {
             if (_w![i].st != eski[i]) d.add(i);
           }
           if (d.isNotEmpty || e.cur != _sonCur) _yaz(d);
-          final x = Fonem.sade(duyulan);
-          _duyulanYaz(x.length > 40 ? x.substring(x.length - 40) : x);
+          // Ham ses birimleri yerine okunan yerin mushaf yazısı (hocanın "Telefon duydu" satırı da).
+          _duyulanYaz(e.sonOkunanMetin());
         },
         hata: _hataGoster,
       );
@@ -795,6 +800,7 @@ class _CanliEkraniState extends State<CanliEkrani> {
                     anahtarlar: _keys,
                     hepsiAcik: _hocayim,
                     onTap: _dokun,
+                    konum: _e!.okunan,
                   ),
                   const SizedBox(height: 10),
                   const DurumAciklama(),

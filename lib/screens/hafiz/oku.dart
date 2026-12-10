@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../hafiz/adpcm.dart';
@@ -104,6 +106,8 @@ class _OkuEkraniState extends State<OkuEkrani> {
       Ses.durdur(bosalt: false);
     }
     _duyulan.dispose();
+    _sayac?.cancel();
+    _sure.dispose();
     super.dispose();
   }
 
@@ -115,8 +119,9 @@ class _OkuEkraniState extends State<OkuEkrani> {
   /// göre kaydırılmaz: sayfanın son kelimesi okununca alttaki sayfa birden gelmez, okumaya
   /// başladıkça yavaşça yukarı akar.
   void _kaydir() {
-    if (_e.cur <= 0) return;
-    final i = (_e.cur - 1).clamp(0, _w.length - 1);
+    // Takip okunun durduğu kelime: tekrar ediliyorsa geride okunan yer, yoksa son açılan kelime.
+    final i = _e.okunan;
+    if (i == null) return;
     final c = _keys[i].currentContext;
     if (c == null) return;
     final ro = c.findRenderObject();
@@ -175,17 +180,26 @@ class _OkuEkraniState extends State<OkuEkrani> {
           if (!mounted) return;
           final once = _e.cur;
           final duzOnce = _e.fDuzelen;
+          final konumOnce = _e.konum;
           final hataOnce = _hataSayisi;
+          final sifirOnce = _e.ayetSifirlama;
           final yeni = _e.fonem(duyulan, kesin: kesin);
           // Yeni bir hata işaretlendiyse tok, kısık bir ses çalar.
           if (_hataSayisi > hataOnce) HataSesi.cal();
+          // Ayette iki hata: açılan kelimeler kapandı, ayet başından yeniden okunur.
+          if (_e.ayetSifirlama != sifirOnce) {
+            HataSesi.cal();
+            _gecmis.clear();
+            showSnack(context, 'İki hata oldu. Ayeti baştan oku.');
+            _sonra();
+            return;
+          }
           for (final i in yeni) {
             _gecmis.add((i, KD.gizli, once));
           }
-          // Alttaki satır: son duyulan sesler.
-          final d = duyulan.replaceAll(' ', '');
-          _duyulan.value = d.length > 40 ? d.substring(d.length - 40) : d;
-          if (yeni.isNotEmpty || _e.cur != once || kesin || _e.fDuzelen != duzOnce) _sonra();
+          // Alttaki satır: okunan yerin mushaf yazısı (ham ses birimleri anlamsız görünüyordu).
+          _duyulan.value = _e.sonOkunanMetin();
+          if (yeni.isNotEmpty || _e.cur != once || kesin || _e.fDuzelen != duzOnce || _e.konum != konumOnce) _sonra();
         },
         hata: (h) {
           if (mounted) showSnack(context, Ses.hataMetni(h));
@@ -268,6 +282,15 @@ class _OkuEkraniState extends State<OkuEkrani> {
     _w[g.$1].st = g.$2;
     _e.cur = g.$3;
     _e.sifirlaTampon();
+    _sonra();
+  }
+
+  /// Açılmış ayete iki kez dokunma: o ayet ve sonrası kapanır, okuyucu oradan yeniden okur.
+  void _ayettenOku(int i) {
+    if (!_e.buradanOku(i)) return;
+    _gecmis.clear();
+    _duyulan.value = '';
+    showSnack(context, 'Bu ayetten yeniden oku.');
     _sonra();
   }
 
@@ -449,8 +472,48 @@ class _OkuEkraniState extends State<OkuEkrani> {
     );
   }
 
+  /// Tarteel tarzı başlık: okunan yerin suresi; altında sayfa, cüz ve ayet (okudukça güncellenir).
+  Widget _baslik() {
+    final i = _e.okunan ?? (_e.cur < _w.length ? _e.cur : null);
+    if (i == null || !Kuran.hazir) return Text(Kuran.etiketListe(_ayetler.sublist(0, _okunanAyetSayisi)));
+    final a = Kuran.a[_w[i].ai];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text(Kuran.ad(a.s), maxLines: 1, overflow: TextOverflow.ellipsis),
+      Text('Sayfa ${a.sayfa}  |  Cüz ${a.cuz}  |  ${a.s}:${a.n}',
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(12, color: AppColors.muted, weight: FontWeight.w600)),
+    ]);
+  }
+
+  /// Dinleme süresi (Tarteel'deki gibi kırmızı nokta ve dakika:saniye).
+  final _sure = ValueNotifier<int>(0);
+  Timer? _sayac;
+
+  void _sayacGuncelle() {
+    if (Ses.acik.value && _sayac == null) {
+      _sayac = Timer.periodic(const Duration(seconds: 1), (_) => _sure.value++);
+    } else if (!Ses.acik.value && _sayac != null) {
+      _sayac!.cancel();
+      _sayac = null;
+    }
+  }
+
+  Widget _sureGostergesi() => ValueListenableBuilder<int>(
+        valueListenable: _sure,
+        builder: (_, sn, __) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: Ses.acik.value ? const Color(0xFFE53935) : AppColors.muted, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text('${(sn ~/ 60).toString().padLeft(2, '0')}:${(sn % 60).toString().padLeft(2, '0')}',
+              style: AppText.number(13, color: AppColors.ivory)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
+    _sayacGuncelle();
     final secim = _w.where((k) => k.li < _secimSonu);
     final yuzde = secim.isEmpty ? 0.0 : secim.where((k) => k.st != KD.gizli).length / secim.length;
     return PopScope(
@@ -460,7 +523,7 @@ class _OkuEkraniState extends State<OkuEkrani> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(Kuran.etiketListe(_ayetler.sublist(0, _okunanAyetSayisi))),
+          title: _baslik(),
           actions: [IconButton(onPressed: _ayarlar, icon: const Icon(Icons.tune))],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(4),
@@ -482,6 +545,8 @@ class _OkuEkraniState extends State<OkuEkrani> {
                     gizle: HfAyar.gizle,
                     anahtarlar: _keys,
                     onTap: _kelimeDokun,
+                    onDoubleTap: _ayettenOku,
+                    konum: _e.okunan,
                   ),
                   const SizedBox(height: 12),
                   const DurumAciklama(),
@@ -520,7 +585,9 @@ class _OkuEkraniState extends State<OkuEkrani> {
               ? Column(mainAxisSize: MainAxisSize.min, children: [
                   SizedBox(
                     height: 30,
-                    child: ValueListenableBuilder<String>(
+                    child: Row(children: [
+                    if (Ses.acik.value || _sure.value > 0) ...[_sureGostergesi(), const SizedBox(width: 12)],
+                    Expanded(child: ValueListenableBuilder<String>(
                       valueListenable: _duyulan,
                       builder: (_, d, __) => ValueListenableBuilder<double>(
                         valueListenable: Kulak.gecikme,
@@ -534,7 +601,8 @@ class _OkuEkraniState extends State<OkuEkrani> {
                                 textDirection: TextDirection.rtl,
                                 style: arapYazi(17, color: AppColors.muted).copyWith(height: 1.4)),
                       ),
-                    ),
+                    )),
+                    ]),
                   ),
                   Row(children: [
                     kucuk(Icons.lightbulb_outline, 'İpucu', () => _isaretle(KD.ipucu)),

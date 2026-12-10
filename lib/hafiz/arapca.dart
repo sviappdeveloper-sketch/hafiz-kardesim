@@ -90,6 +90,8 @@ class Kelime {
   bool end = false;
   int st = KD.gizli;
   String h = '';
+  /// Hareke/med hatası: lafız toleransı bu kelimeyi doğruya çevirmez.
+  bool tecvid = false;
 }
 
 /// Ayetleri kelimelere böler. [metin]: ai → mushaf metni.
@@ -381,6 +383,81 @@ class Eslestirici {
     _kok = cur;
     fKok = cur;
     fOff = 0;
+    konum = -1;
+  }
+
+  /// Okuyucunun şu an okuduğu kelime (takip oku ve mavi vurgu için). Açılmış ayetler tekrar
+  /// edilirken geride olabilir; -1: bilinmiyor (son açılan kelime sayılır).
+  int konum = -1;
+
+  /// Bir ayette iki hata kuralıyla ayet başına dönülme sayısı (ekran uyarı versin diye).
+  int ayetSifirlama = 0;
+
+  /// [bas]'tan [cur]'a kadar açılan kelimelerin ayetlerinden birinde iki (ya da daha çok) hata
+  /// varsa o ayetin oturumdaki sırası, yoksa -1. Hata: hatalı ya da atlanmış kelime.
+  int ikiHataliAyet(int bas) {
+    final lis = <int>{for (var i = bas < 0 ? 0 : bas; i < cur && i < w.length; i++) w[i].li};
+    for (final li in lis) {
+      var h = 0;
+      for (final k in w) {
+        if (k.li == li && (k.st == KD.hata || k.st == KD.atla)) h++;
+      }
+      if (h >= 2) return li;
+    }
+    return -1;
+  }
+
+  /// Ayeti baştan aldırır: ayette (ve sonrasında) açılmış kelimeler yeniden kapanır, sıra ayetin
+  /// ilk kelimesine döner.
+  void ayetiBastan(int li) {
+    var b = w.indexWhere((k) => k.li == li);
+    if (b < 0) return;
+    for (var i = b; i < w.length && i < cur; i++) {
+      w[i].st = KD.gizli;
+      w[i].h = '';
+      w[i].tecvid = false;
+    }
+    cur = b;
+    sifirlaTampon();
+    ayetSifirlama++;
+  }
+
+  /// Okuyucu açılmış bir ayete iki kez dokundu: o ayet ve sonrasındaki ayetler kapanır, okuma
+  /// o ayetin başından yeniden başlar. O ana kadar duyulan ses yeniden hizalanmaz. Kapandıysa true.
+  bool buradanOku(int i) {
+    if (i < 0 || i >= w.length || w[i].st == KD.gizli) return false;
+    final li = w[i].li;
+    final b = w.indexWhere((k) => k.li == li);
+    if (b < 0) return false;
+    for (var j = b; j < w.length; j++) {
+      w[j].st = KD.gizli;
+      w[j].h = '';
+      w[j].tecvid = false;
+    }
+    cur = b;
+    sifirlaTampon();
+    sesiAt = true;
+    return true;
+  }
+
+  /// [buradanOku] sonrası: o ana kadar duyulan ses atılır (yeni okuma baştan dinlenir).
+  bool sesiAt = false;
+
+  /// Alttaki "duyulan" satırı için okunan yerin mushaf yazısı (son [kac] kelime, okunan kelime
+  /// dahil). Ses modelinin ham ses birimleri (fonem) okuyucuya anlamsız harfler gibi göründüğü
+  /// için onların yerine bu gösterilir; okunmamış kelime asla girmez.
+  String sonOkunanMetin({int kac = 6}) {
+    final i = okunan;
+    if (i == null) return '';
+    final bas = (i - kac + 1).clamp(0, i);
+    return [for (var j = bas; j <= i; j++) if (w[j].st != KD.gizli) w[j].t].join(' ');
+  }
+
+  /// Takip okunun duracağı kelime: tekrar ediliyorsa okunan yer, yoksa son açılan kelime.
+  /// Henüz hiçbir şey okunmadıysa null.
+  int? get okunan {
+    if (konum >= 0 && konum < w.length) return konum;
+    return cur > 0 ? (cur - 1).clamp(0, w.length - 1) : null;
   }
 
   /// Fonem eşleştiricisinin (fonem.dart) bölüm başı kelimesi ve duyulanın işlenmiş kısmı.
@@ -659,6 +736,8 @@ List<int> lafizToleransi(List<Kelime> w, int li, {double oran = lafizTolerans}) 
     final k = w[i];
     toplam += k.n.length;
     if (k.st == KD.dogru || k.st == KD.ipucu) continue;
+    // Hareke/med hatası lafız toleransına girmez (harf eksiği değil, okuyuş hatası).
+    if (k.st == KD.hata && k.tecvid) continue;
     duzelecek.add(i);
     if (k.st == KD.hata && k.h.isNotEmpty) {
       // duyulana göre kaç harf yanlış

@@ -31,5 +31,5 @@
       "app-store/ekran-goruntuleri/6.png"
     ]
   },
-  "whatsNew": "• Ders hatırlatmaları: günün tekrarı, teslim edilmemiş ödev ve seri için hatırlatma; saatleri Ayarlar'dan değiştirebilirsin.\n• Canlı derste işaretler ve hoca komutları artık anında ulaşıyor.\n• Ezber Oku ve Kur'an okuyucu daha akıcı; uzun bölümlerde takılma azaldı.\n• Ana menüde geri yapınca \"Uygulamadan çıkılsın mı?\" soruluyor.\n• Küçük düzeltmeler."
+  "whatsNew": "• Ezber Oku artık Tarteel gibi takip ediyor: okuduğun kelime yeşil yanar, altında hafif bir ok seni kelime kelime izler.\n• Takip daha hızlı: kelime söylenirken açılır, takılmadan devam eder.\n• Yanlış okuma kaçmıyor: harf değişikliği, benzer başka kelime, yanlış hareke ve hiç yapılmayan uzatma hata olarak işaretlenir.\n• Bir ayette iki hata olunca o ayet kapanır, ayetin başından yeniden okursun.\n• Ses yalnız okuduğun ayette aranır. Başka yerden okumak için açılmış bir ayete iki kez dokun.\n• Ezber Oku > Sayfa'da sayfa numarasını elle yazabilirsin.\n• Dinle & Tekrarla'da ayet tekrar sayısını artırıp azaltabilirsin.\n• Ana sayfa yenilendi: namaz vakitleri kartı küçüldü, Hocalığım tek düğmede toplandı."
 }
