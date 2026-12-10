@@ -132,19 +132,20 @@ void main() {
     final e = Eslestirici(w);
     oku(e, w, _ses(0));
     final b1 = e.cur;
-    // 2. ayet (الحمد لله رب العالمين): "رب" kelimesinin harekesi değişir (رِبِّ).
+    // 2. ayet (الحمد لله رب العالمين): "العالمين" kelimesinin üstünleri esre okunur.
     final k = _ham[1];
-    final rab = k[2].replaceAll('َ', 'ِ');
-    expect(rab != k[2], isTrue, reason: k[2]);
-    oku(e, w, k[0] + k[1] + rab + k[3]);
-    expect(w[b1 + 2].st, KD.hata, reason: _durum(w));
-    final b2 = e.cur;
-    // 3. ayet (الرحمن الرحيم): "الرحمن"daki uzatma (elif) okunmaz.
-    final r = _ham[2];
+    final alemin = k[3].replaceAll('َ', 'ِ');
+    expect(alemin != k[3], isTrue, reason: k[3]);
+    oku(e, w, k[0] + k[1] + k[2] + alemin + _ham[2][0]);
+    expect(w[b1 + 3].st, KD.hata, reason: '${_durum(w)} ${k[3]} -> $alemin');
+    // 4. ayet (مالك يوم الدين): "مالك"teki uzatma (elif) hiç okunmaz.
+    final r = _ham[3];
+    final b3 = b1 + _ham[1].length + _ham[2].length;
+    oku(e, w, _ham[2][1]);
     final kisa = r[0].replaceFirst('َا', 'َ');
     expect(kisa != r[0], isTrue, reason: r[0]);
-    oku(e, w, kisa + r[1]);
-    expect(w[b2].st, KD.hata, reason: _durum(w));
+    oku(e, w, kisa + r[1] + r[2]);
+    expect(w[b3].st, KD.hata, reason: '${_durum(w)} ${r[0]} -> $kisa');
   }, skip: !veriVar);
 
   test('Gürültülü (%4 ses hatası) okumada yanlış hata yazılmaz', () {
